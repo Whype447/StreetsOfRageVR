@@ -2,7 +2,7 @@
 
 Punch by punching. Left stick walks where you look, right stick turns (pull back for a
 full turn-around), click the right stick to go round the three views."""
-import ctypes, math, os, sys, time
+import ctypes, gc, math, os, sys, time
 import glfw, xr
 import numpy as np
 import xr.utils.gl as xgl
@@ -415,6 +415,7 @@ def show(game, context, names, keep):
         play = Play(game, view, ctx, acts, can)
         if "debug" in keep: play.menu.debug.update(keep["debug"])      # back after a break: the same cheats
         keep["debug"] = play.menu.debug; on_connected(); drawn = False
+        gc.collect(); gc.freeze(); gc.set_threshold(50000, 50, 1000)      # Python's tidying up is a hitch you can see: seldom, and not the whole street each time
         for frame in ctx.frame_loop():
             for _ in range(8):                               # what the runtime left behind isn't our error
                 if glGetError() == GL_NO_ERROR: break
