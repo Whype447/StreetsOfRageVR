@@ -21,6 +21,11 @@ HAND = .76           # size of your fists in first person; lower = smaller
 DEAD = .2                 # stick movement ignored around the middle
 KEY = (255, 0, 255)       # COLOUR KEY passthrough: set the same colour in Virtual Desktop or Steam Link
 TABLE = 430.0             # game pixels per metre on the tabletop
+RATE_EXT = "XR_FB_display_refresh_rate"
+RATE = float(os.environ.get("SOR_RATE", 0))    # pictures a second to ask for; 0 = as the headset is set
+BASE = float(os.environ.get("SOR_BASE", 0))    # dots per eye, each way, to draw at most; 0 = as many as the headset asks for
+ONEPASS = os.environ.get("SOR_ONEPASS") == "1" # both eyes in one go: see onepass.py
+MIRROR = os.environ.get("SOR_MIRROR") != "0" and not ONEPASS   # show the picture in the desktop window as well
 FRAME_EXT = "XR_VALVE_frame_controller_interaction"
 EGL_EXT = "XR_MNDX_egl_enable"                 # Linux only: the other way of handing over pictures (see Window)
 WAY = os.environ.get("SOR_WAY", "glx")         # Linux only, chosen by start.py: glx, egl, or wayland (egl on a Wayland window)
@@ -121,8 +126,8 @@ def egl_details():
 class EGLBinding:
     def __init__(self, window):
         window.make_current(); show, ctx, config, proc = window.egl
-        self.graphics_binding = xr.GraphicsBindingEGLMNDX(get_proc_address=ctypes.cast(proc, xr.PFN_xrEglGetProcAddressMNDX),
-                                                          display=show.value, config=config.value, context=ctx.value)
+        self.graphics_binding = xr.GraphicsBindingEGLMNDX(get_proc_address=ctypes.cast(proc, xr.PFN_xrEglGetProcAddressMNDX)); kinds = dict(xr.GraphicsBindingEGLMNDX._fields_)
+        for name, it in (("display", show), ("config", config), ("context", ctx)): setattr(self.graphics_binding, name, ctypes.cast(it, kinds[name]))
         self.pointer = ctypes.cast(ctypes.pointer(self.graphics_binding), ctypes.c_void_p)
 
 
@@ -249,8 +254,32 @@ LOST = (xr.exception.SessionLostError, xr.exception.InstanceLostError, xr.except
 PATIENCE = 600                                               # seconds to wait for a headset that went away
 
 
+class Pace:
+    """Keeps an eye on the speed: writes it in the log, and draws a smaller picture where that is possible and helps."""
+    SPAN = 360                                               # pictures between two looks
+    def __init__(self, ctx): self.ctx, self.last, self.before, self.looks, self.settled = ctx, None, None, 0, False; self.clear()
+    def clear(self): self.n = self.missed = 0; self.work, self.ends, self.steps = [], [], []
+    def frame(self, state, began, drawn, ended, counts):
+        t, step = state.predicted_display_time, max(1, state.predicted_display_period)
+        if not counts: self.clear(); self.last = t; return
+        if self.last: self.missed += min(20, max(0, round((t - self.last) / step) - 1))
+        self.last = t; self.n += 1; self.work.append((drawn - began) * 1e3); self.ends.append((ended - drawn) * 1e3); self.steps.append(began)
+        if self.n >= self.SPAN: self.look(step / 1e6); self.clear()
+    def look(self, step):
+        late = self.missed / (self.n + self.missed); work, ends, gaps = np.array(self.work), np.array(self.ends), np.diff(self.steps) * 1e3; self.looks += 1
+        if self.looks < 16 or self.looks % 10 == 0:
+            print(f"Speed: {1000 / step:.0f} pictures a second wanted, {late:.0%} late | our work {work.mean():.1f} ms, worst 5% {np.percentile(work, 95):.1f}, most {work.max():.0f} | handing over {ends.mean():.1f} ms, worst 5% {np.percentile(ends, 95):.1f}"
+                  f" | between pictures {gaps.mean():.1f} ms, uneven by {gaps.std():.1f} | size {self.ctx.part or 1:.0%}")
+        part = self.ctx.part
+        if part is None or self.settled: return
+        if self.before and late > self.before[0] * .8 and late > .05: self.ctx.part, self.settled = self.before[1], True; print("A smaller picture didn't help: back to", f"{self.before[1]:.0%}")
+        elif late > .05 and part > .7: self.before = (late, part); self.ctx.part = round(part - .1, 2)
+        else: self.before = None
+
+
 class Headset(ContextObject):
     """The library's connection to the headset, made to survive what headsets really do."""
+    part = None                                              # share of the picture that is drawn, where it can change (onepass.py)
     closed = False                                           # the desktop window was closed while the headset was away
     def poll_xr_events(self):
         stop = again = False
@@ -264,15 +293,45 @@ class Headset(ContextObject):
             if glfw.window_should_close(self.context_provider.w): stop = self.closed = True
         self.exit_render_loop, self.request_restart = stop, again
 
+    def details(self):
+        try:
+            about = xr.get_instance_properties(self.instance)
+            print("VR software:", about.runtime_name.decode() if isinstance(about.runtime_name, bytes) else about.runtime_name, xr.Version(about.runtime_version), "| pictures:", [(c.width, c.height) for c in self.swapchains], "format", FORMAT[0])
+        except Exception as e: print("VR software: no details,", type(e).__name__)
+
     def __enter__(self):
         try:
-            made = super().__enter__()
-            try:
-                about = xr.get_instance_properties(self.instance)
-                print("VR software:", about.runtime_name.decode() if isinstance(about.runtime_name, bytes) else about.runtime_name, xr.Version(about.runtime_version), "| pictures:", [(c.width, c.height) for c in self.swapchains], "format", FORMAT[0])
-            except Exception as e: print("VR software: no details,", type(e).__name__)
+            made = super().__enter__(); self.details()
+            if BASE: self.part = round(min(1.0, BASE / math.sqrt(self.swapchains[0].width * self.swapchains[0].height)), 2)      # may shrink further: see Pace
             return made
         except BaseException: self.__exit__(None, None, None); raise
+
+    def ask_rate(self):
+        """The speed of the headset's screen, where it lets us choose."""
+        if not RATE: return
+        P, F = ctypes.c_void_p, ctypes.c_float; get = lambda name, *args: ctypes.CFUNCTYPE(ctypes.c_int, P, *args)(ctypes.cast(xr.get_instance_proc_addr(self.instance, name), P).value); s = ctypes.cast(self.session, P)
+        try:
+            count, now = ctypes.c_uint32(), F(); many = get("xrEnumerateDisplayRefreshRatesFB", ctypes.c_uint32, P, P); many(s, 0, ctypes.byref(count), None); rates = (F * count.value)(); many(s, count.value, ctypes.byref(count), rates)
+            get("xrGetDisplayRefreshRateFB", P)(s, ctypes.byref(now)); pick = min((r for r in rates if r >= RATE - 1), default=0)
+            print("Screen speeds offered:", [round(r, 1) for r in rates], "| was", round(now.value, 1), "| asked for", round(pick, 1), "| answer", get("xrRequestDisplayRefreshRateFB", F)(s, pick) if pick else "-")
+        except Exception as e: print("Screen speed can't be chosen here:", type(e).__name__)
+
+    def frame_loop(self):
+        """The library's, with the time of every step known, and the screen's speed asked for."""
+        xr.attach_session_action_sets(session=self.session, attach_info=xr.SessionActionSetsAttachInfo(count_action_sets=len(self.action_sets), action_sets=(xr.ActionSet * len(self.action_sets))(*self.action_sets)))
+        told, pace, clock = False, Pace(self), time.perf_counter
+        while True:
+            self.exit_render_loop = False; self.poll_xr_events()
+            if self.exit_render_loop: return
+            if not self.session_is_running: time.sleep(.1); continue
+            if self.session_state not in (xr.SessionState.READY, xr.SessionState.SYNCHRONIZED, xr.SessionState.VISIBLE, xr.SessionState.FOCUSED): continue
+            if not told: told = True; self.ask_rate()
+            state = xr.wait_frame(self.session); began = clock(); xr.begin_frame(self.session); self.render_layers = []; self.graphics.make_current()
+            yield state
+            drawn = clock()
+            xr.end_frame(self.session, frame_end_info=xr.FrameEndInfo(display_time=state.predicted_display_time, environment_blend_mode=self.environment_blend_mode, layers=self.render_layers))
+            glGetError()                                     # SteamVR on Linux leaves one behind
+            pace.frame(state, began, drawn, clock(), self.session_state == xr.SessionState.FOCUSED and bool(self.render_layers))
 
     def __exit__(self, *_):
         """Let go of everything, also when the runtime has already gone."""
@@ -307,16 +366,21 @@ def connect(game, keep):
     if xr.KHR_OPENGL_ENABLE_EXTENSION_NAME not in names:
         raise NoHeadset("The VR software that is active on this computer cannot show this kind of game (OpenGL). "
                          "In SteamVR, open Settings > OpenXR and choose SteamVR as the OpenXR runtime.")
-    if "told names" not in keep: keep["told names"] = True; print("VR software offers:", " ".join(sorted(n for n in names if any(k in n for k in ("opengl", "vulkan", "egl", "interaction", "controller")))))
+    if "told names" not in keep: keep["told names"] = True; print("VR software offers:", " ".join(sorted(n for n in names if any(k in n for k in ("opengl", "vulkan", "egl", "interaction", "controller", "refresh", "foveat", "perf", "convert")))))
     egl = os.name != "nt" and WAY != "glx"
     if egl and EGL_EXT not in names: raise SystemExit("The VR software doesn't take pictures this way (EGL).")
-    ext = [xr.KHR_OPENGL_ENABLE_EXTENSION_NAME] + [EGL_EXT] * egl + sorted({e for e, _ in PROFILES.values() if e in names})
+    ext = [xr.KHR_OPENGL_ENABLE_EXTENSION_NAME] + [EGL_EXT] * egl + [RATE_EXT] * (RATE > 0 and RATE_EXT in names) + sorted({e for e, _ in PROFILES.values() if e in names})
     for version in (xr.Version(1, 0, 34), None):        # older runtimes only accept 1.0
         app = xr.ApplicationInfo(application_name="SoR1 VR", engine_name="SoR1 VR")
         if version: app.api_version = version
         try:
-            return session(game, Headset(
-                context_provider=Window(egl),
+            window = Window(egl); kind = Headset
+            if ONEPASS:
+                import onepass
+                if onepass.able(): kind = onepass.Headset
+                else: window.destroy(); raise SystemExit("This graphics driver can't draw both eyes at once.")
+            return session(game, kind(
+                context_provider=window,
                 session_create_info=xr.SessionCreateInfo(),      # its own: the library shares the default one between connections
                 instance_create_info=xr.InstanceCreateInfo(application_info=app, enabled_extension_names=ext),
                 reference_space_create_info=xr.ReferenceSpaceCreateInfo(
@@ -336,7 +400,7 @@ def session(game, context, names, keep):
 
 
 def show(game, context, names, keep):
-    window = context.context_provider; asked = False
+    window = context.context_provider; asked, one = False, None
     with context as ctx:
         window.make_current()
         print("Headset:", xr.get_system_properties(ctx.instance, ctx.system_id).system_name, "| Steam Frame controllers:", FRAME_EXT in names)
@@ -362,10 +426,15 @@ def show(game, context, names, keep):
             for n, eye in enumerate(ctx.view_loop(frame)):
                 target = ctx.graphics.swapchain_framebuffer
                 chain = ctx.swapchains[n]
-                canvas.begin(chain.width, chain.height)
+                one = ctx.part if len(ctx.swapchains) == 2 else None; size = [int(n * (one or 1)) // 8 * 8 if one else n for n in (chain.width, chain.height)]
+                canvas.begin(*size)
                 play.draw(eye)
                 canvas.end(target)
-                if n == 0 and play.count % 2 == 0: mirror(window, target, chain)
+                if os.name != "nt": glFlush()                # start on it now, not when the headset asks
+                if MIRROR and n == 0 and play.count % 2 == 0: mirror(window, target, chain)
+            if one and ctx.render_layers:                    # a smaller picture: tell the headset how much of it counts
+                layer = ctx.render_layers[-1]._obj
+                for n in range(layer.view_count): layer.views[n].sub_image.image_rect.extent[:] = size
             see_room = play.sees_room()
             ctx.environment_blend_mode = xr.EnvironmentBlendMode.ALPHA_BLEND if see_room else xr.EnvironmentBlendMode.OPAQUE
             if ctx.render_layers and see_room:
@@ -394,7 +463,7 @@ class Play:
         self.g.cheats = self.menu.debug; self.pad = pad.headset()
         if self.set["passthrough"] == "ON" and not can_passthrough: self.set["passthrough"] = "OFF"
         self.spaces, self.was, self.held, self.by_hand = {}, {}, set(), self.set["input"] == INPUTS[0]
-        self.owed, self.then, self.count, self.dt = 0.0, time.perf_counter(), 0, .011
+        self.owed, self.then, self.count, self.dt = 0.0, None, 0, .011
         self.head, self.panel, self.last_fist = np.eye(4), None, 0
         self.was_playing, self.shown_view, self.wait_release = False, self.set["view"], False
         self.menu_at, self.shade, self.moving, self.aim, self.blink = np.eye(4), 0.0, False, None, 0.0
@@ -417,7 +486,9 @@ class Play:
 
     def think(self, frame):
         g, ctx, when = self.g, self.ctx, frame.predicted_display_time
-        now = time.perf_counter(); self.dt = min(.05, now - self.then)
+        # The game moves on by the time between the moments its pictures are SEEN. By the clock on the wall, which runs unevenly
+        # from here, everything that moves would tremble, also on a fast computer.
+        now = when / 1e9; past = max(0.0, min(.25, now - self.then)) if self.then else 0.0; self.dt = min(.05, past)
         head = self.locate(self.head_space, when)
         if head is not None:
             self.head = head
@@ -443,7 +514,11 @@ class Play:
             for fist in self.fists: fist.pose = None
         self.shade += ((.96 if self.moving and self.set["vignette"] and self.set["view"] == FIRST and g.playing else 0) - self.shade) * min(1, self.dt * 9)
         self.blink = max(0.0, self.blink - self.dt * 6)
-        if here: self.owed = min(self.owed + (now - self.then) * FPS, 4)
+        want = heading(self.head)                            # the health bars drift along to stay in front of you: the same for both eyes
+        if self.panel is None: self.panel = want
+        gap = (want - self.panel + math.pi) % (2 * math.pi) - math.pi
+        if abs(gap) > .45: self.panel += (abs(gap) - .45) * math.copysign(1 - math.exp(-23 * self.dt), gap)
+        if here: self.owed = min(self.owed + past * FPS, 4)
         self.then = now
         while here and self.owed >= 1:
             g.step(self.held); self.view.update(self.set["view"] == THEATRE or g.calling); self.menu.watch(g, self.view); self.owed -= 1
@@ -585,11 +660,6 @@ class Play:
         view.scene(see @ room, eye_at, t, not first)
         if self.set["pickups"]: view.pickup(see @ room)
         if self.aim and first: self.draw_aim(see @ room)
-        # the health bars drift along to stay in front of you
-        want = heading(self.head)
-        if self.panel is None: self.panel = want
-        gap = (want - self.panel + math.pi) % (2 * math.pi) - math.pi
-        if abs(gap) > .45: self.panel += (abs(gap) - .45) * math.copysign(.12, gap)
         panel = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(-.52, .74, -2.0) @ R.scale(1.7 / g.width)
         view.hud(panel)
         if g.calling and g.cam[0] < g.where - 24:            # the original cuts to the police car: show it on a screen in front of you

@@ -198,17 +198,24 @@ def offer_steam():
 
 
 WAYS = ("glx", "egl", "wayland")                             # ways to hand the pictures to the VR software. The first two are how other games do it on a Steam Frame
+FRAME = not WINDOWS and os.uname().machine == "aarch64"      # on the headset's own chip: both eyes drawn at once ("fast-") if the driver can
+if FRAME: WAYS = ("fast-glx", "fast-egl") + WAYS
 
 
 def environment(way):
     """What the child needs to use one way. Set before Python starts, as the libraries read it when they load."""
     import importlib.util
-    env = dict(os.environ, SOR_WAY=way, PYOPENGL_PLATFORM="glx" if way == "glx" else "egl")
+    fast = way.startswith("fast-"); way = way.removeprefix("fast-")
+    env = dict(os.environ, SOR_WAY=way, SOR_ONEPASS=str(int(fast)), PYOPENGL_PLATFORM="glx" if way == "glx" else "egl")
     env["PYGLFW_LIBRARY"] = os.path.join(os.path.dirname(importlib.util.find_spec("glfw").origin), "wayland" if way == "wayland" else "x11", "libglfw.so")      # ours: otherwise a newer one on the system is used, which may pick Wayland
     kept = [p for p in env.get("LD_PRELOAD", "").replace(":", " ").split() if "gameoverlayrenderer" not in p]      # Steam's overlay belongs to flat games
     env.pop("LD_PRELOAD", None)
     if kept: env["LD_PRELOAD"] = ":".join(kept)
-    if os.uname().machine == "aarch64": env.setdefault("TU_DEBUG", "sysmem")      # another game's graphics driver hung on the Frame without this
+    if FRAME:
+        env.setdefault("TU_DEBUG", "sysmem")                 # another game's graphics driver hung on the Frame without this
+        env.setdefault("SOR_RATE", "72")                     # steady 72 pictures a second beats an unsteady 90 or 120
+        env.setdefault("SOR_BASE", "1728")                   # dots per eye: what another game settled on for this chip
+        env.setdefault("SOR_MIRROR", "0")                    # nobody sees the window there, and showing it can hold up the headset
     return env
 
 
@@ -228,8 +235,8 @@ def about_system():
 
 def headset(rom):
     """Linux: play in a process of its own, and if the VR software refuses, again in the next way. Text when none worked."""
-    note, best = os.path.join(home(), "way.tmp"), os.path.join(home(), "way.txt"); why = ""
-    ways = [w for w in os.environ.get("SOR_WAY", "").split(",") if w in WAYS] or list(WAYS)
+    note, best = os.path.join(home(), "way.tmp"), os.path.join(home(), "way-2.txt"); why = ""      # -2: the first test version's knew nothing of "fast-"
+    ways = [w for w in os.environ.get("SOR_WAY", "").split(",") if w.removeprefix("fast-") in WAYS] or list(WAYS)
     try:
         with open(best) as f: ways.sort(key=lambda w, b=f.read().strip(): w != b)
     except OSError: pass
@@ -250,7 +257,8 @@ def headset(rom):
         last = said(); print(f"--- {way}: ended with {child.returncode}, {last.splitlines()[0] if last else 'nothing reached'}", flush=True)
         if last: os.remove(note)
         if last.startswith("stop:"): return last[5:]
-        if last == "drawn" or last == "connected" and child.returncode == 0:
+        early = child.returncode and way.startswith("fast-") and time.time() - began < 40      # drew something, then fell over: the plain way may hold
+        if last == "drawn" and not early or last == "connected" and child.returncode == 0:
             with open(best, "w") as f: f.write(way)
             if child.returncode: ask(f"The game stopped unexpectedly.\n\nYour round is saved. The details are in:\n{os.path.join(home(), 'log.txt')}", bad=True)
             return ""
@@ -270,6 +278,7 @@ def one_way(rom):
         import vr
         vr.on_connected, vr.on_drawn = lambda: say("connected"), lambda: say("drawn")
         import game, menu
+        if FRAME: menu.DEFAULTS["lighting"] = "LOW"          # what suits a headset's chip; the player can change it in the pause menu
         place = home(); game.SAVE, menu.FILE = os.path.join(place, "continue.sav"), os.path.join(place, "settings.json"); g = game.Game(rom)
         try: vr.ICON[:] = [(p.get_width(), p.get_height(), pixels(p)) for p in icons()]; vr.run(g)
         finally: g.close()
@@ -314,7 +323,10 @@ if __name__ == "__main__":
             if os.path.exists(log): os.replace(log, os.path.join(home(), "log-before.txt"))      # keeps the one from the last time
             sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
     except OSError: pass
-    print(NAME, time.strftime("%Y-%m-%d %H:%M"), sys.version.split()[0], sys.platform, sys.argv[1:])
+    try:
+        with open(os.path.join(APP, "packed")) as f: build = f.read()
+    except OSError: build = "no build number"
+    print(NAME, build, time.strftime("%Y-%m-%d %H:%M"), sys.version.split()[0], sys.platform, sys.argv[1:])
     try: sys.exit(main() if "--headset" in sys.argv else main() and 0)
     except Exception:
         traceback.print_exc()
