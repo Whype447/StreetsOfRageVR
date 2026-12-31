@@ -15,7 +15,8 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 - [Install](#install): [Windows](#windows) · [Linux](#linux-pc) · [Steam Frame without a PC](#steam-frame-without-a-pc) · [Quest without a PC](#quest-without-a-pc)
 - [Headsets](#headsets)
 - [Controls](#controls)
-- [Settings and views](#settings-and-views)
+- [Views](#views)
+- [Pause menu](#pause-menu)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Building from source](#building-from-source)
 - [Credits and licences](#credits-and-licences)
@@ -31,7 +32,7 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 
 One player only for now.
 
-**Playable on Quest 3 and Steam Frame**, streaming from a Windows PC: earlier builds were played on both. The 1.0 downloads are the first that need nothing installed, and that new package hasn't been tried on a real PC or headset yet, so 1.0 is marked as a pre-release. Other headsets [should work](#headsets) but are untested.
+**Played on Quest 3 and Steam Frame**, streaming from a Windows PC. Other headsets [should work](#headsets) but are untested.
 
 ## Requirements
 
@@ -65,7 +66,7 @@ Get the file for your system from the [Releases page](https://github.com/Whype44
 
 1. Download `Streets-of-Rage-VR-1.0-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
 2. Put your game file in the extracted folder. If you skip this, the mod asks for the file and copies it there.
-3. Start your headset's PC software, then double-click **Streets of Rage VR**.
+3. Connect your headset (**Steam Frame: SteamVR, Quest 3: Virtual Desktop**, see [Headsets](#headsets)), then double-click **Streets of Rage VR**.
 
 To play without a headset, double-click **Streets of Rage VR (flat screen)**.
 
@@ -100,11 +101,16 @@ Extract the new version over the old one. Or copy the `saves` folder and your ga
 
 ## Headsets
 
-Start the PC software before the mod. Where the table says SteamVR, make sure that SteamVR is also the current OpenXR runtime: **SteamVR > Settings > OpenXR**.
+Start the PC software before the mod, and pick the right **OpenXR runtime**, the part of that software that connects the mod to your headset:
+
+- **Steam Frame: it must be SteamVR**, or the mod won't find the headset. In SteamVR, open **Settings > OpenXR** and choose **Set SteamVR as OpenXR runtime**.
+- **Quest 3: tested with VDXR**, Virtual Desktop's own runtime. In the Virtual Desktop Streamer app on your PC, set **OpenXR Runtime** to **VDXR**.
+- **Where the table says SteamVR**, use the same setting as for Steam Frame.
 
 | Headset | How to connect | Status |
 |---|---|---|
-| Quest 3, Steam Frame | streaming from a Windows PC | Earlier builds were played. This packaged version hasn't been yet |
+| Steam Frame | SteamVR, from a Windows PC | **Works** |
+| Quest 3 | Virtual Desktop with VDXR, from a Windows PC | **Works** |
 | Quest 2, 3S, Pro | Virtual Desktop, Steam Link or Meta Horizon Link | Should work |
 | Rift, Rift S | Meta Horizon Link app, or SteamVR | Should work |
 | Valve Index, HTC Vive family | SteamVR | Should work |
@@ -116,9 +122,11 @@ Start the PC software before the mod. Where the table says SteamVR, make sure th
 
 **"Should work"** means that the headset's software supports what the mod uses, but nobody has tried it. Reports are welcome.
 
-**What has been tested:** the Windows version was started and run on the flat screen under Wine, not on a real Windows PC. The Linux version ran with a simulated headset. For the standalone Steam Frame version, only the emulator and its Python were tested, not the graphics or VR.
+The Linux version has only run with a simulated headset. The Steam Frame version that needs no PC has not been tried on a real one.
 
 ## Controls
+
+**L3** means click the left stick, and **R3** means click the right stick.
 
 ### VR controllers
 
@@ -131,8 +139,8 @@ Start the PC software before the mod. Where the table says SteamVR, make sure th
 | Jump | A | A | right A | Cross |
 | Special (police car) | B | B | right B | Circle |
 | Pause menu | left menu button, or Y | left View, or right Menu | left B or A | Triangle |
-| Next view | click right stick | click right stick | click right stick | click right stick (R3) |
-| Re-centre your view | click left stick | click left stick | click left stick | click left stick (L3) |
+| Next view | R3 | R3 | R3 | R3 |
+| **Re-centre your view** | **L3** | **L3** | **L3** | **L3** |
 
 Pimax controllers are expected to follow the PS VR2 column by position: the lower and upper right-hand buttons jump and do the special, and the upper left-hand button pauses. The PS VR2 and Pimax layouts are untested.
 
@@ -143,8 +151,8 @@ Pimax controllers are expected to follow the PS VR2 column by position: the lowe
 | Jump | squeeze right grip | squeeze right grip |
 | Special | squeeze left grip | squeeze left grip |
 | Pause menu | left menu button | left menu button |
-| Next view | right menu button | click right stick |
-| Re-centre your view | click left touch pad | click left stick |
+| Next view | right menu button | R3 |
+| **Re-centre your view** | click left touch pad | **L3** |
 
 SteamVR lets you change the buttons: **Settings > Controllers > Manage controller bindings**.
 
@@ -160,8 +168,8 @@ It works with every headset and on the flat screen. With a headset, choose **Pla
 | Jump | A |
 | Special | B |
 | Pause menu | Start |
-| Next view | click right stick |
-| Re-centre your view | click left stick, or Back |
+| Next view | R3 |
+| **Re-centre your view** | **L3**, or Back |
 
 ### Keyboard and mouse (flat screen)
 
@@ -177,15 +185,63 @@ It works with every headset and on the flat screen. With a headset, choose **Pla
 | Start, pause menu | Enter |
 | Pause menu, or quit from the title screens | Esc |
 
-## Settings and views
+## Views
 
-The pause menu holds the VR settings: view, turning, teleport, punch hitbox, enemy map, zoom, lighting, vignette and passthrough. The `README.txt` in each download explains every line, and lists the values you can tune by hand. Passthrough hasn't been tested.
+Press **R3** to go to the next one.
+
+- **First person**: you are in the street.
+- **3D VR**: watch from across the street. The right stick moves you around it.
+- **Theatre + table**: the original game on a big screen, with a small living model of the street on a table below.
+
+## Pause menu
+
+Up and down pick a line, left and right (or A) change it, and B goes back. Changes are saved straight away.
+
+| Main page | |
+|---|---|
+| **Resume** | Back to the game |
+| **Play with** | Motion controls, or an Xbox controller |
+| **VR Controls** | Turning and teleport, see below |
+| **VR Settings** | View, picture and gameplay options, see below |
+| **Cheats** | Appears once you finish the game on Normal or harder |
+| **Return to menu** | Back to the title menu. **Continue** there restarts the round you reached |
+| **Save and exit** | Closes the mod. You carry on from the start of the round you reached |
+
+| VR Controls | Default | |
+|---|---|---|
+| **Smooth turn** | On | Off turns you in 45° steps |
+| **Turn speed** | 4 | 1 (slow) to 10 (fast), for smooth turning |
+| **Invert turn** | Off | Swaps left and right on the turning stick |
+| **Teleport** | Off | First person only. Hold the left stick, aim the ring with your left hand, and let go to jump there |
+
+| VR Settings | Default | |
+|---|---|---|
+| **View** | First person | The same three views as R3 |
+| **Bigger punch hitbox** | On | First person only. Makes enemies easier to hit. Off means that a punch has to line up properly |
+| **Pick-up icon** | On | Shows which item you can pick up, and puts a ring around it on the ground |
+| **Enemy map** | Health bar | Under the health bar, on your left wrist, or off |
+| **3rd person zoom** | 100% | 80% to 150%. Higher shows more of the street |
+| **FPS VR spawns** | Flat normal distance | First person only. **FPS high distance** makes enemies arrive from twice as far away |
+| **Walk back** | On | Lets you go back through the area you are in |
+| **Lighting** | High | Low turns off the wet-street reflections. Try it if the picture stutters |
+| **Vignette** | Off | First person only. Darkens the edges while you move or turn, which can help with motion sickness |
+| **Passthrough** | Off | Shows your room around the theatre and table. Untested. If **On** isn't offered, use **Colour key** with Virtual Desktop's VR Passthrough, set to Red 255, Green 0, Blue 255 |
+
+| Cheats | |
+|---|---|
+| **Unlimited health** | Your health keeps refilling |
+| **One punch KO everyone** | Any punch knocks out every enemy on screen, bosses too |
+| **Move speed** | X1, X2 or X3 |
+| **Go to round** | Pick a round and press A. **Continue** then starts from it too |
+| **Add item / enemy / boss** | Pick one and press A. It appears near you when you resume |
+
+Cheats are off again each time you start the mod. On the flat screen, the menu has one **Settings** page without the VR-only lines.
 
 Settings and your saved round are kept in the `saves` folder next to the program.
 
 ## If something goes wrong
 
-- **"The headset could not be started"**: check that the headset is on and its PC software is running, then choose **Try again**.
+- **"The headset could not be started"**: check that the headset is on, its PC software is running and the right [OpenXR runtime](#headsets) is chosen (SteamVR for Steam Frame), then choose **Try again**.
 - **"The rest of the mod is missing"**: it was started from inside the zip. Extract it first.
 - **It says my game file is another version**: compare it with the table under [Requirements](#requirements).
 - **Anything else**: open an [issue](https://github.com/Whype447/StreetsOfRageVR/issues) with your headset, how it is connected, and the file `saves/log.txt`. That log can include the folder path, which often has your user name in it, so check it first. Never attach the game file.
