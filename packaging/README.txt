@@ -38,9 +38,9 @@ STEAM FRAME, WITHOUT A PC (experimental: not yet tried on a real one)
   saves/log.txt. Playing from a PC through Steam Link works with the Windows version.
 
 QUEST, WITHOUT A PC
-  Get Streets-of-Rage-VR-0.8.0-Quest.apk from the Releases page on GitHub. It was
-  tested on Quest 3, not yet on Quest 2, 3S or Pro. The steps are on the front page there. This download needs
-  a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
+  Get Streets-of-Rage-VR-0.8.0-Quest.apk from the Releases page on GitHub. It runs
+  well on Quest 3; Quest 2, 3S and Pro haven't been tried. The steps are on the front page
+  there. This download needs a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
 
 
 HEADSETS

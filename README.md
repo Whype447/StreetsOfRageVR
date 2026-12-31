@@ -101,7 +101,7 @@ If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
-**Tested on Quest 3.** Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
+**Tested on Quest 3, where it runs well.** Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
 
 1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
 2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
