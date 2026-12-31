@@ -76,6 +76,14 @@ def label(col, text, back):
     for i, ch in enumerate(text * 2): glyph(s, ch, 2 + i * 6 + (i >= len(text)) * (24 - len(text) * 6), 10, 1, (150, 20, 20), SOLID)
     return s
 
+def amber():
+    """Brown glass for the small pictures: dark in the middle, glowing at the sides, a white streak."""
+    s = sheet(32, 16)
+    for x in range(32):
+        k = abs(((x + 5) % 16) / 8 - 1) ** 2; c = [a + (b - a) * k for a, b in zip((104, 34, 4), (232, 124, 44))]
+        s[:, x] = (*(int(v) for v in ((255, 246, 226) if x in (3, 4) else c)), SOLID)
+    return s
+
 def pictures(atlas):
     s = sheet(64, 32, (206, 206, 214))                       # table linen, with a lace hem
     for x in range(64):
@@ -89,7 +97,7 @@ def pictures(atlas):
     add("p_crate", planks(rng)); add("p_wood", planks(rng, True)); add("p_bar", stripes((210, 30, 24), (214, 214, 210)))
     for n, c in dict(p_glass=(150, 72, 20), p_bat=(196, 134, 70), p_steel=(170, 176, 188), p_red=(210, 24, 24), p_white=(226, 226, 222), p_leaf=(48, 150, 48), p_brown=(96, 54, 24), p_grey=(96, 100, 110),
                      p_black=(40, 42, 50), p_gold=(250, 186, 36), p_teal=(72, 140, 136), p_orange=(240, 90, 24)).items(): add(n, glossy(c))
-    add("p_drum", speckle(glossy((186, 84, 24), 64, 48, 1.15, .5), rng, .14, .7, 1.12, 2)); add("p_amber", glossy((176, 84, 24), *G, 1.5, .30)); add("p_alu", glossy((150, 152, 158), *G, 1.7, .32)); add("p_lead", glossy((206, 208, 214), *G, 1.3, .34)); add("p_label", label((150, 72, 20), "RUM", (226, 214, 176))); add("p_meat", meat()); add("p_money", money()); add("p_pepper", label((210, 30, 30), "HOT", (230, 230, 226)))
+    add("p_drum", speckle(glossy((186, 84, 24), 64, 48, 1.15, .5), rng, .14, .7, 1.12, 2)); add(GLASS, amber()); add("p_edge", sheet(8, 8, (255, 206, 140))); add("p_alu", glossy((150, 152, 158), *G, 1.7, .32)); add("p_lead", glossy((206, 208, 214), *G, 1.3, .34)); add("p_meat", meat()); add("p_money", money()); add("p_pepper", label((210, 30, 30), "HOT", (230, 230, 226)))
     add("p_shine", sheet(8, 8, (252, 190, 72)))
 
 
@@ -138,7 +146,37 @@ def panes(x, z, up=0.0):
         out += [(*at(u, y), *blue, al) for u, y, al in ((0, 62, .34), (1, 62, .30), (1, 30, .20), (0, 30, .22))]
         for u, w in ((.12, .10), (.30, .04), (.66, .07)): out += [(*at(q, y), *shine, .30) for q, y in ((min(1, u + .3), 61), (min(1, u + .3 + w), 61), (u + w, 31), (u, 31))]
     return out
-def _bottle(): return turned(((0, 0), (0, 3.4), (.6, 3.9), (3, 4)), "p_amber", *G) + turned(((3, 4.02), (10.4, 4.02)), "p_label", 48, 24) + turned(((10.4, 4), (12.6, 3.7), (14.6, 1.9), (17, 1.35), (20, 1.25), (20, 1.6), (20.8, 1.6)), "p_amber", *G) + turned(((20.8, 1.5), (22.4, 1.5), (22.4, 0)), "p_white", *G)
+GLASS, BROKEN = "p_amber", 0x109                             # what is drawn see-through; a bottle after it has been smashed on someone
+BODY = ((13.4, 3.4), (14.6, 3.1), (15.8, 2.2), (16.8, 1.4), (18, 1.1), (20.4, 1.02), (20.4, 1.4), (21.2, 1.4))       # its shoulder and neck
+CAP = ((21.2, 1.25), (22.4, 1.25), (22.4, 0))
+JAGS = (1.9, 5.2, 9.4, 6.0, 3.0, 7.6, 11.2, 8.4, 4.2, 2.3, 6.6, 10.6, 7.4, 5.4, 2.0, 4.6, 8.8, 12.0, 9.0, 3.6, 2.6, 7.0, 10.0, 6.2)       # how far up it is broken off, all the way round
+
+def blown(rings, parts=24):
+    """Something turned out of glass. Behind the four corners of a face come the same corners a hair further out: that says where the surface looks."""
+    out = []; way = []
+    for (h0, r0), (h1, r1) in zip(rings, rings[1:]): n = math.hypot(h1 - h0, r1 - r0) or 1; way.append(((h1 - h0) / n, (r0 - r1) / n))
+    for i, ((h0, r0), (h1, r1)) in enumerate(zip(rings, rings[1:])):
+        ends = []
+        for o in (i - 1, i + 1):                             # smooth across a gentle bend
+            a = way[i]; b = way[o] if 0 <= o < len(way) and a[0] * way[o][0] + a[1] * way[o][1] > .5 else a; ends.append((a[0] + b[0], a[1] + b[1]))
+        for j in range(parts):
+            p, q = j * math.tau / parts, (j + 1) * math.tau / parts; pts = []
+            for far in (0, .01): pts += [(math.sin(a) * (r + n * far), h + up * far, math.cos(a) * (r + n * far)) for a, h, r, (n, up) in ((p, h1, r1, ends[1]), (q, h1, r1, ends[1]), (q, h0, r0, ends[0]), (p, h0, r0, ends[0]))]
+            u0, u1 = j / parts * G[0], (j + 1) / parts * G[0] - .05; out.append((pts, GLASS, ((u0, 1), (u1, 1), (u1, 14), (u0, 14)), 1.0))
+    return out
+
+def _bottle(): return blown(((0, 0), (0, 2.9), (.6, 3.4), BODY[0]) + BODY[1:]) + turned(CAP, "p_white", *G)
+
+def _broken():
+    """What is left after the smash: neck, shoulder and long sharp teeth, their edges catching the light."""
+    out, n, r = [], len(JAGS), 3.4
+    for j in range(n):
+        p, q, a, b = j * math.tau / n, (j + 1) * math.tau / n, JAGS[j], JAGS[(j + 1) % n]; pts = []
+        for far in (0, .01): pts += [(math.sin(t) * (r + far), h, math.cos(t) * (r + far)) for t, h in ((p, 13.4), (q, 13.4), (q, b), (p, a))]
+        u0, u1 = j / n * G[0], (j + 1) / n * G[0] - .05; out.append((pts, GLASS, ((u0, 1), (u1, 1), (u1, 14), (u0, 14)), 1.0))
+        e = lambda t, h, k: (math.sin(t) * k, h, math.cos(t) * k)
+        for k0, k1, up in ((r + .03, r - .24, 0), (r + .03, r + .03, .28)): out.append(([e(p, a, k0), e(q, b, k0), e(q, b + up, k1), e(p, a + up, k1)], "p_edge", ((2, 2), (6, 2), (6, 6), (2, 6)), 1.25 if j % 3 else 1.6))
+    return out + blown(BODY) + turned(CAP, "p_white", *G)
 def _knife():
     out = turned(((0, 0), (0, 1.1), (1, 1.3), (1.4, .9)), "p_white", *G, parts=8) + slab(-3, 3, 9, 10.3, -1.1, 1.1, "p_orange", *G)
     for k in range(5): out += slab(-1.05, 1.05, 1.4 + k * 1.52, 2.92 + k * 1.52, -.8, .8, "p_black" if k % 2 else "p_orange", *G)
@@ -213,26 +251,29 @@ def _table():
 
 
 MAKERS = {0x45: _table, 0x11: _phone, 0x41: _crate, 0x19: _drum, 0x18: _tyres, 0x1B: _cone, 0x1C: _lamp, 0x1D: _barrier, 0x1F: _postbox,
-          0x08: _knife, 0x09: _bottle, 0x0A: _bat, 0x0B: _pipe, 0x0C: _pepper, 0x3F: _bag, 0x40: _gold, 0x47: _beef, 0x4B: _apple}
-LONG = {0x08: 24, 0x09: 22.4, 0x0A: 38, 0x0B: 44.5, 0x0C: 10.6}                          # length of each model
-REAL = {0x08: 17, 0x09: 19, 0x0A: 37.5, 0x0B: 43, 0x0C: 8.5, 0x3F: .82, 0x40: .72, 0x47: .78, 0x4B: .78}      # length (weapons) or scale in the game
-GRIP = {0x08: 5, 0x09: 17.5, 0x0A: 5.6, 0x0B: 6, 0x0C: 4}
+          0x08: _knife, 0x09: _bottle, BROKEN: _broken, 0x0A: _bat, 0x0B: _pipe, 0x0C: _pepper, 0x3F: _bag, 0x40: _gold, 0x47: _beef, 0x4B: _apple}
+LONG = {0x08: 24, 0x09: 22.4, BROKEN: 20.5, 0x0A: 38, 0x0B: 44.5, 0x0C: 10.6}                          # length of each model
+REAL = {0x08: 17, 0x09: 19, BROKEN: 17.4, 0x0A: 37.5, 0x0B: 43, 0x0C: 8.5, 0x3F: .82, 0x40: .72, 0x47: .78, 0x4B: .78}      # length (weapons) or scale in the game
+GRIP = {0x08: 5, 0x09: 18.6, BROKEN: 18.6, 0x0A: 5.6, 0x0B: 6, 0x0C: 4}
 
 HOLD, LEAN = (-.6, -2.7), .42                                # in your own fist: where the handle runs, and how far it leans
-NEAR = {0x08: .70, 0x09: .72, 0x0A: .94, 0x0B: .84, 0x0C: .62}      # size there
-THICK = {0x08: .84, 0x09: .98, 0x0A: 1.14, 0x0B: 1.48, 0x0C: 1.74}  # radius of the handle there
+NEAR = {0x08: .70, 0x09: .72, BROKEN: .72, 0x0A: .94, 0x0B: .84, 0x0C: .62}      # size there
+THICK = {0x08: .84, 0x09: .82, BROKEN: .82, 0x0A: 1.14, 0x0B: 1.48, 0x0C: 1.74}  # radius of the handle there
 
 
-def _rows(atlas, faces):
+def _rows(atlas, faces, whole=False):
+    """Without an atlas: only what is made of glass, as x, y, z and where the surface looks."""
     rows = []
+    if atlas is None: return np.array([(*p, *(b - a for a, b in zip(p, q))) for pts, pic, *_ in faces if pic == GLASS for p, q in zip(pts[:4], pts[4:])], np.float32).reshape(-1, 6)
     for pts, pic, uv, shade in faces:
+        if pic == GLASS and not whole: continue
         x, y, _, _ = atlas.at[pic]
         for p, (u, v) in zip(pts, uv): rows.append((*p, x + u, y + v, shade))
     return np.array(rows, np.float32)
 
 def in_fist(atlas, kind):
     """A weapon in your right hand: through the closed fingers, thumb side up, leaning forwards."""
-    k = NEAR[kind]; c, s, g = math.cos(LEAN), math.sin(LEAN), GRIP[kind]; f = -1 if kind == 0x09 else 1; out = []
+    k = NEAR[kind]; c, s, g = math.cos(LEAN), math.sin(LEAN), GRIP[kind]; f = -1 if kind in (0x09, BROKEN) else 1; out = []
     for pts, *rest in MAKERS[kind]():                        # a bottle is held by the neck, upside down
         out.append(([(x * f * k + HOLD[0], (y - g) * f * k * c + z * k * s, -(y - g) * f * k * s + z * k * c + HOLD[1]) for x, y, z in pts], *rest))
     return _rows(atlas, out)
@@ -254,16 +295,16 @@ def measure(kind, im, pal):
 
 def wielded(atlas, kind, grip, tip, side=1):
     """A weapon in someone's hand, laid exactly over the original picture. Points are across, up."""
-    d = tip - grip; n = float(np.hypot(*d)); k = n / LONG[kind]; ux, uy = d / max(n, .01); flip = kind == 0x09; out = []
+    d = tip - grip; n = float(np.hypot(*d)); k = n / LONG[kind]; ux, uy = d / max(n, .01); flip = kind in (0x09, BROKEN); out = []
     for pts, *rest in MAKERS[kind]():
-        out.append(([(grip[0] + ux * q * k + uy * x * k * side, grip[1] + uy * q * k - ux * x * k * side, z * k + 3) for x, y, z in pts for q in ((LONG[kind] - y if flip else y),)], *rest))
+        out.append(([(grip[0] + ux * q * k + uy * x * k * side, grip[1] + uy * q * k - ux * x * k * side, z * k + 3) for x, y, z in pts for q in ((LONG[0x09] - y if flip else y),)], *rest))
     return _rows(atlas, out)
 
 
 def badge(atlas, kind):
     """The thing seen from the front and a little above, filling -.7 to .7, furthest faces first."""
-    if kind not in WEAPONS | FOOD: return None
-    faces = MAKERS[kind](); a, b, lean = .5, .35, {0x0C: 0, 0x09: .45}.get(kind, .8) if kind in WEAPONS else 0
+    if kind not in WEAPONS | FOOD | {BROKEN}: return None
+    faces = MAKERS[kind](); a, b, lean = .5, .35, {0x0C: 0, 0x09: .45, BROKEN: .45}.get(kind, .8) if kind not in FOOD else 0
     if kind in FOOD: a = .3
     c, s, d, e, f, g = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(lean), math.sin(lean); out = []
     for pts, *rest in faces:
@@ -274,7 +315,7 @@ def badge(atlas, kind):
     p = np.array([q for r in out for q in r[0]]); lo, hi = p.min(0), p.max(0); k = 1.4 / max(hi[0] - lo[0], hi[1] - lo[1]); m = (lo + hi) / 2
     out.sort(key=lambda r: sum(q[2] for q in r[0]) / len(r[0]))
     out = [r for r in out if (lambda q: (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]))(r[0]) != 0]
-    return _rows(atlas, [([((x - m[0]) * k, (y - m[1]) * k, (z - m[2]) * k) for x, y, z in pts], *rest) for pts, *rest in out])
+    return _rows(atlas, [([((x - m[0]) * k, (y - m[1]) * k, (z - m[2]) * k) for x, y, z in pts], *rest) for pts, *rest in out], True)
 
 
 def press(atlas, up):
@@ -304,6 +345,6 @@ def shape(atlas, kind, whole):
     make = MAKERS.get(kind)
     if make is None or not whole: return None
     faces = make()
-    if kind in WEAPONS: k = REAL[kind] / LONG[kind] * ITEM; faces = move(faces, k=k, tilt=math.radians(-84), turn=.45, dy=(4.5 if kind == 0x09 else 3) * k, dx=-REAL[kind] / 2 * ITEM)
+    if kind in WEAPONS or kind == BROKEN: k = REAL[kind] / LONG[kind] * ITEM; faces = move(faces, k=k, tilt=math.radians(-84), turn=.45, dy=(3.9 if kind in (0x09, BROKEN) else 3) * k, dx=-REAL[kind] / 2 * ITEM)
     elif kind in FOOD: faces = move(faces, k=REAL[kind] * ITEM, turn=.3)
     return _rows(atlas, faces)

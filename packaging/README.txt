@@ -27,7 +27,7 @@ LINUX PC (64-bit, with SteamVR or Monado)
   Needs glibc 2.33 or newer (Ubuntu 22.04, Debian 12, Fedora 34, SteamOS 3 or later) and X11 or
   XWayland. "Choose file..." needs zenity or kdialog, which most desktops have.
 
-STEAM FRAME, WITHOUT A PC (test version: 0.8.0 did not start on a real one)
+STEAM FRAME, WITHOUT A PC
   1  On the headset open the dashboard, choose + (Launch Program), then Desktop.
   2  Get Streets-of-Rage-VR-0.8.1-Steam-Frame and your game file onto it, for example with
      its web browser. Leave both in Downloads. There is nothing to unpack.
@@ -43,7 +43,7 @@ STEAM FRAME, WITHOUT A PC (test version: 0.8.0 did not start on a real one)
   version.
 
 QUEST, WITHOUT A PC
-  Get Streets-of-Rage-VR-0.8.0-Quest.apk from the Releases page on GitHub. It runs
+  Get Streets-of-Rage-VR-0.8.1-Quest.apk from the Releases page on GitHub. It runs
   well on Quest 3; Quest 2, 3S and Pro haven't been tried. The steps are on the front page
   there. This download needs a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
 
@@ -57,7 +57,7 @@ HEADSETS
                 "OpenXR Runtime" to VDXR.
   "SteamVR" below means the same setting as for Steam Frame.
 
-  WORKS         Steam Frame                        SteamVR, from a Windows PC
+  WORKS         Steam Frame                        by itself, or SteamVR from a Windows PC
                 Quest 3                            Virtual Desktop (VDXR), from a Windows PC
   SHOULD WORK   Quest 2, 3S, Pro                   Virtual Desktop, Steam Link or Horizon Link
                 Rift, Rift S                       Meta Horizon Link app, or SteamVR
@@ -172,7 +172,7 @@ TUNING (files in the "app" folder, open in Notepad)
              gloss        0 to 1, how wet the ground looks
 
 NOT DONE OR NOT TRIED YET
-  Standalone on a Steam Frame, and every headset under "should work": not tried yet.
+  Every headset under "should work", and the Linux PC version on a real headset: not tried yet.
   Passthrough is untested.
   FPS VR SPAWNS is in the pause menu only, not in the start menu's Options.
   One player only.

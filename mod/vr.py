@@ -429,6 +429,7 @@ def show(game, context, names, keep):
                 chain = ctx.swapchains[n]
                 one = ctx.part if len(ctx.swapchains) == 2 else None; size = [int(n * (one or 1)) // 8 * 8 if one else n for n in (chain.width, chain.height)]
                 canvas.begin(*size)
+                if not drawn: view.screen(np.zeros((4, 4)))      # nothing to see: a picture used for the first time halfway through can cost a whole one on the Frame's kind of driver
                 play.draw(eye)
                 canvas.end(target)
                 if os.name != "nt": glFlush()                # start on it now, not when the headset asks
@@ -662,9 +663,8 @@ class Play:
         if self.set["pickups"]: view.pickup(see @ room)
         if self.aim and first: self.draw_aim(see @ room)
         panel = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(-.52, .74, -2.0) @ R.scale(1.7 / g.width)
+        if g.away: return view.cutaway(see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(0, .02, -2.2) @ R.scale(1.85))      # the police car, on a big screen of its own
         view.hud(panel)
-        if g.calling and g.cam[0] < g.where - 24:            # the original cuts to the police car: show it on a screen in front of you
-            view.screen(see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(0, -.05, -2.2) @ R.scale(1.15))
         up = self.set["map"] == "HEALTH BAR" or self.set["map"] == "WRIST" and not self.by_hand
         if self.set["pickups"]: view.item(panel @ R.translate(106 if up else 36, -74, 0), 20)
         if up: view.radar(panel @ R.translate(48, -84, 0), 34, self.map_yaw())

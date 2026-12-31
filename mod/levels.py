@@ -135,7 +135,7 @@ ROUND1 = dict(
          [(x - 10, x + 40, 120, x + 15, .8, "flat") for x in SIGNPOSTS],
     glow=[(a, b, 81, 112, c, .4) for a, b, c in SIGNS] + [(a, b, 2, 62, ORANGE, .3) for a, b in WINDOWS],
     lamps=[(x + 8, 196, KERB * 2 + 6, 0, -1, 0, 1, .86, .55, 34000) for x in LAMPS],
-    light="round1", ambient=(.19, .23, .31), gain=1.7, gloss=.95, ground=(.10, .36, .34), walls=(.22, .20, .22),
+    light="round1", ambient=(.19, .23, .31), gain=1.7, gloss=.95, tone=(-.13, -.07, .38), ground=(.10, .36, .34), walls=(.22, .20, .22),
     sky=(2, 4, 12), fog=(3, 7, 12), fog_at=(420, 1800), skyline=True)
 
 

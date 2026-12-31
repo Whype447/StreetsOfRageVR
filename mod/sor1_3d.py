@@ -161,7 +161,7 @@ def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_
         eye = (x + 10, 160, max(216 * R.ZS + 190, z + 262))     # backs away as you walk towards it, so your feet stay in the picture
         mvp = lens(math.degrees(2 * math.atan(math.tan(math.radians(23)) * zoom / 80))) @ R.turn_x(.24) @ R.translate(*(-c for c in eye)); view.scene(mvp, eye, t, True)
         if show_pickups: view.pickup(mvp)
-    if game.calling and game.cam[0] < game.where - 24: q = .95; view.screen(np.array([[q * 1.25 * h / w, 0, 0, .12], [0, q * 1.25, 0, -.12], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
+    if game.away: return view.cutaway(np.array([[1.85 * h / w, 0, 0, 0], [0, 1.85, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
     s = 2 / game.width * min(1, 1.45 * h / w)
     view.hud(np.array([[s, 0, 0, -.98], [0, s * w / h, 0, 1], [0, 0, -1e-6, 0], [0, 0, 0, 1.0]]))
     if show_map: view.radar(np.array([[s, 0, 0, -.98 + s * 52], [0, s * w / h, 0, 1 - s * w / h * 86], [0, 0, 1e-6, 0], [0, 0, 0, 1.0]]), 34, yaw if first else math.pi / 2)

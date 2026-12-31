@@ -1,7 +1,7 @@
 """Draws the game's world in 3D. The graphics card looks up the game's own tiles and
 colours directly, so palette tricks (neon signs!) keep working and nothing is copied out."""
 import concurrent.futures
-import ctypes, math, os
+import ctypes, functools, math, os
 import numpy as np
 os.environ.setdefault("PYOPENGL_ERROR_CHECKING", "0")
 from OpenGL.GL import *
@@ -98,6 +98,7 @@ vec4 pick(vec2 p) {
     if (n == 0xFFFFu) return vec4(0.);
     return tile(n, i & 7, 1);
 }""" + AREA + LIGHT + GRIT + """
+uniform vec3 u_tone;                         // the street's own colour, put right after warm lamp light
 uniform float u_gloss;                       // wet ground: how much of the mirror image shows through
 void main() {
     if (outside(rel + u_eye)) discard;
@@ -107,6 +108,7 @@ void main() {
     else c = vec4(mix(u_back, c.rgb, c.a), 1.);
     float f = smoothstep(u_range.x, u_range.y, length(rel));
     vec3 rgb = shade > 1.5 ? c.rgb * 1.12 * u_gleam : c.rgb * shade * lamps(rel + u_eye, n) * worn(rel + u_eye, n, length(rel));
+    rgb *= 1. + u_tone;
     if (u_gloss > 0.) {
         float wet = max(c.r, max(c.g, c.b)), side = 1. - abs(normalize(rel).y);
         c.a = 1. - u_gloss * (.45 + .55 * smoothstep(.1, .7, wet)) * (.40 + .60 * side * side) * (1. - f);
@@ -212,6 +214,23 @@ in vec4 col; in vec3 pos; out vec4 frag; uniform float u_linear; uniform vec4 u_
 void main() {
     if (u_hi.x > u_lo.x && (any(lessThan(pos, u_lo)) || any(greaterThan(pos, u_hi)))) discard;
     vec4 c = col * u_tint; frag = vec4(u_linear > .5 ? pow(c.rgb, vec3(2.2)) : c.rgb, c.a);
+}"""
+GLASS_V = """#version 130
+in vec3 a_pos, a_nrm; uniform mat4 u_mvp, u_model; out vec3 pos, nrm;
+void main() { vec4 p = u_model * vec4(a_pos, 1.); gl_Position = u_mvp * p; pos = p.xyz; nrm = mat3(u_model) * a_nrm; }"""
+GLASS_F = """#version 130
+in vec3 pos, nrm; out vec4 frag; uniform float u_linear, u_far, u_lit; uniform vec3 u_eye, u_lo, u_hi;
+void main() {                            // brown glass: dark to look through, glowing at the edges, a hard white streak down the side
+    if (u_hi.x > u_lo.x && (any(lessThan(pos, u_lo)) || any(greaterThan(pos, u_hi)))) discard;
+    vec3 n = normalize(nrm), v = normalize(u_eye - pos); float f = dot(n, v);
+    if ((f < 0.) != (u_far > .5)) discard;
+    f = 1. - abs(f);
+    vec3 side = normalize(cross(vec3(0., 1., 0.), v)), d = normalize(side * -.62 + cross(v, side) * .78); float w1 = atan(dot(n, d), abs(dot(n, v)));      // how far round the side, standing or lying
+    vec3 c = mix(vec3(.36, .11, .01), vec3(.93, .46, .13), smoothstep(.34, .86, f)); float a = mix(.66, .95, smoothstep(.3, .8, f));
+float s = smoothstep(.07, .03, abs(w1 - .46)), w = smoothstep(.10, .02, abs(w1 + .52)) * .45 + smoothstep(.16, .05, abs(w1 - .50)) * .35;
+    if (u_far > .5) { c *= .75; a *= .8; s = 0.; w = 0.; }
+    c = mix(mix(c, vec3(1., .74, .42), w) * u_lit, vec3(1., .97, .9), s); a = max(a, s);
+    frag = vec4(u_linear > .5 ? pow(c, vec3(2.2)) : c, a);
 }"""
 CITY_F = """#version 130
 uniform float u_gloss;
@@ -636,62 +655,83 @@ def box(out, x0, x1, y0, y1, z0, z1, col):
     for pts, k in zip(f, c):
         for p in pts: out.append((*p, *k, 1.0))
 
-HEROES = (dict(skin=(.95, .66, .42), glove=(.13, .13, .16), bands=((.16, .24, .80), (.92, .78, .12), (.80, .16, .10)), slim=1.0),     # Axel
-          dict(skin=(.56, .30, .15), glove=(.13, .13, .16), bands=((.30, .30, .34),), slim=1.0),                                   # Adam
-          dict(skin=(.98, .74, .56), glove=(.20, .19, .22), bands=((.24, .22, .26),), slim=.80, sleeve=(.74, .10, .06)))              # Blaze
+SKIN = ((108, 36, 0), (216, 108, 36), (252, 180, 108), (255, 232, 204))        # the colours the original draws them in, dark to light
+CLOTH = ((22, 22, 24), (36, 36, 38), (72, 72, 74), (112, 112, 116))
+HEROES = (dict(skin=-.02, bands=(((24, 24, 120), (36, 36, 216), (108, 108, 252)), ((190, 120, 10), (252, 210, 30), (252, 252, 60)), ((120, 16, 0), (216, 36, 0), (252, 108, 0))), slim=1.0),     # Axel
+          dict(skin=-.21, bands=(CLOTH,), slim=1.0),                                                                             # Adam
+          dict(skin=.03, bands=(), slim=.78, sleeve=((92, 0, 0), (144, 0, 0), (216, 36, 0), (252, 108, 0))))                      # Blaze: bare arms below a red sleeve
+TEXEL = .30                                                  # one dot of the original's drawing style, on your own hands
+SUN = np.array((-.22, .90, .36)) / np.linalg.norm((-.22, .90, .36))
 
-def tube(out, z0, z1, r0, r1, col, flat=.92, parts=10):
-    """A rounded length of arm."""
-    for k in range(parts):
-        a, b = k * math.tau / parts, (k + 1) * math.tau / parts; s = .62 + .42 * max(0, math.sin((a + b) / 2)) + .06 * math.cos(a)
-        c = np.clip(np.array(col) * s, 0, 1)
-        for ang, r, z in ((a, r0, z0), (b, r0, z0), (b, r1, z1), (a, r1, z1)): out.append((math.cos(ang) * r, math.sin(ang) * r * flat, z, *c, 1.0))
+GLINT = np.array((-.48, .83, .28)) / np.linalg.norm((-.48, .83, .28))      # where the wet highlight sits
 
+def dots(out, p, n, at, ramp, bias, wet=0.0):
+    """Little squares, each in one of the few colours the original would use there. p: corners (rows, columns, 3)
+    n: which way the middle of each looks, at: rows and columns, for the odd chequered edge between two colours."""
+    f = np.clip(.42 + .30 * (n @ SUN) - .16 * np.abs(n[..., 0]) + bias + wet * (n @ GLINT + .012 * ((at[0] // 2 + at[1]) % 3) > .972), 0, .999) * len(ramp); k = f.astype(int)
+    k = np.clip(k + ((f - k > .88) & (ramp is SKIN) & ((at[0] + at[1]) % 2 == 0)), 0, len(ramp) - 1); c = np.array(ramp, np.float32)[k] / 255
+    q = np.stack((p[:-1, :-1], p[:-1, 1:], p[1:, 1:], p[1:, :-1]), 2); a = np.ones((*q.shape[:3], 7), np.float32)
+    a[..., :3] = q; a[..., 3:6] = c[:, :, None]; out.append(a.reshape(-1, 7))
+
+def soft(out, x0, x1, y0, y1, z0, z1, ramp, bias=0.0, r=.8, hide=()):
+    """A box with its edges rounded off, by r of what its thinnest side allows."""
+    lo, hi = np.array((x0, y0, z0), float), np.array((x1, y1, z1), float); r = (hi - lo).min() / 2 * r
+    for d in range(3):
+        u, v = (d + 1) % 3, (d + 2) % 3; nu, nv = (max(2, math.ceil((hi[e] - lo[e]) / TEXEL)) for e in (u, v))
+        def skin_at(a, b, side):
+            q = np.zeros((len(b), len(a), 3)); q[..., d] = side; q[..., u] = a[None]; q[..., v] = b[:, None]; mid = np.clip(q, lo + r, hi - r); n = q - mid; n /= np.maximum(1e-6, np.linalg.norm(n, axis=-1, keepdims=True)); return mid + n * r, n
+        a, b = np.linspace(lo[u], hi[u], nu + 1), np.linspace(lo[v], hi[v], nv + 1); at = np.arange(nv)[:, None], np.arange(nu)[None]
+        for side in (lo[d], hi[d]):
+            if (d, side == hi[d]) in hide: continue           # inside the hand: never seen
+            dots(out, skin_at(a, b, side)[0], skin_at((a[1:] + a[:-1]) / 2, (b[1:] + b[:-1]) / 2, side)[1], at, ramp, bias)
+
+def tube(out, z0, z1, r0, r1, ramp, bias=0.0, flat=.92, bulge=0.0):
+    """A rounded length of arm. bulge: the muscle in it."""
+    if z1 - z0 < .01: return
+    m, n = max(10, round(math.tau * max(r0, r1) / TEXEL / 1.25)), max(1, round((z1 - z0) / TEXEL / (1.2 if z1 - z0 < 5 else 2))); a, z = np.arange(m + 1) * math.tau / m, np.linspace(z0, z1, n + 1); t = (z - z0) / (z1 - z0)
+    r = r0 + (r1 - r0) * t + bulge * np.sin(np.clip(t * 1.6, 0, 1) * math.pi); p = np.stack((np.cos(a)[None] * r[:, None], np.sin(a)[None] * r[:, None] * flat, np.repeat(z[:, None], m + 1, 1)), 2)
+    b, w = a[:-1] + math.pi / m, (z[1:] + z[:-1]) / 2; q = np.stack((np.cos(b), np.sin(b), b * 0), 1)[None].repeat(n, 0)
+    dots(out, p, q, (np.arange(n)[:, None], np.arange(m)[None]), ramp, bias + (.07 * np.sin(w[:, None] * .95 + 2.2 * np.sin(b)[None]) if bulge else 0), .25)
+
+def forearm(out, h, arm):
+    """From the wrist back: the end of the glove, wrist bands, skin, and Blaze's rolled-up sleeve."""
+    fair = h["skin"]; tube(out, 1.3, 2.7, 1.55, 1.42, CLOTH, .02); z = 2.7
+    for c in h["bands"]: n = 2.4 / len(h["bands"]); tube(out, z, z + n, 1.56, 1.60, c, .06); z += n
+    if "sleeve" in h: tube(out, z, z + 5.4, 1.32, 1.72, SKIN, fair, bulge=.10); z += 5.4; tube(out, z, z + .7, 2.2, 2.3, h["sleeve"], .10); tube(out, z + .7, max(z + 1.5, arm), 2.2, 2.7, h["sleeve"], bulge=.1)
+    else: tube(out, z, max(z + 4, min(arm, z + 11)), 1.46, 2.2, SKIN, fair, bulge=.22); tube(out, max(z + 4, min(arm, z + 11)), max(z + 4.5, arm), 2.2, 2.4, SKIN, fair)
+
+@functools.lru_cache(None)
 def gripping(arm, hero, r):
     """Your right hand closed round a handle of radius r that leans forwards: palm behind it, four fingers
     round the front and back along the left, the thumb over them."""
-    h = HEROES[hero]; skin, glove, out, m = h["skin"], h["glove"], [], h["slim"]
-    dark, pale, mid = tuple(c * .55 for c in skin), tuple(min(1, c * 1.12) for c in skin), tuple(c * .9 for c in skin); hem = tuple(c * 1.9 for c in glove); (cx, cz), tall = props.HOLD, 1.86
+    h = HEROES[hero]; fair, out, m = h["skin"], [], h["slim"]; (cx, cz), tall = props.HOLD, 1.86
     R, L, F, B = cx + r + .02, cx - r - .02, cz - r - .02, cz + r + .02      # just clear of the handle: right, left, front, back
-    box(out, cx - .5, R + 1.15, -tall, tall, B, 1.7, glove); box(out, R + 1.15, R + 1.38, -1.6, 1.6, B + .3, 1.3, tuple(c * 1.3 for c in glove)); box(out, cx - .55, R + 1.2, -tall - .05, tall + .05, B - .12, B + .1, hem)      # palm, back of the hand
-    box(out, cx - .5, cx + .6, -1.7, 1.5, 1.4, 1.75, glove)
+    soft(out, cx - .5, R + 1.25, -tall, tall, B, 1.8, CLOTH, .02, .7)                                                        # palm and back of the hand
     for k in range(4):
-        y = tall - (k + 1) * .93 + .045; q = y + .84; o = .16 * (k in (1, 2)) - .12 * (k == 3); joint = tuple(c * .82 for c in skin)
-        box(out, R, R + 1.05 + o, y, q, F - .3, B + .1, skin); box(out, R + .7 + o, R + 1.22 + o, y + .08, q - .08, B - .75, B + .05, pale)                 # from the knuckle forwards
-        box(out, L - .1, R + 1.0 + o, y + .02, q - .02, F - 1.0 - o, F, skin); box(out, R + .1, R + .9, y + .1, q - .1, F - 1.1 - o, F - .9, pale)            # across the front
-        box(out, L - .98, L, y + .04, q - .04, F - .9 - o, min(B - .3, F + 2.1), mid); box(out, L - .9, L - .06, y + .16, q - .16, min(B - .3, F + 2.1), min(B - .3, F + 2.1) + .12, pale)      # and back along the left: the tip and its nail
-        box(out, L - .8, R + .9, y - .09, y + .02, F - .8, F - .05, joint)
-    box(out, L - .5, cx + .6, tall - .5, tall + .62, B - .2, 1.2, glove); box(out, L - 1.15, L - .1, tall - .35, tall + .58, F + .4, B + .3, glove); box(out, L - 1.12, L - .12, tall - .32, tall + .55, F - .5, F + .4, skin); box(out, L - .6, cx + r * .6, tall - .28, tall + .5, F - 1.0, F - .05, pale)      # thumb, over the first finger
-    a = np.array(out, np.float32); a[:, 1] *= m; a[:, 2] -= math.tan(props.LEAN) * a[:, 1] * np.clip((1.7 - a[:, 2]) / 2, 0, 1); a[:, 0] -= (1 - m) * .3; out = []
-    tube(out, 1.5, 2.6, 1.62, 1.5, glove); z = 2.6
-    for c in h["bands"]: n = 2.4 / len(h["bands"]); tube(out, z, z + n, 1.62, 1.66, c); z += n
-    if "sleeve" in h: tube(out, z, z + 2.6, 1.55, 1.7, skin); tube(out, z + 2.6, z + 3.2, 2.25, 2.3, tuple(c * .7 for c in h["sleeve"])); tube(out, z + 3.2, arm, 2.2, 2.7, h["sleeve"])
-    else: tube(out, z, z + 3.6, 1.5, 2.05, skin); tube(out, z + 3.6, max(z + 4, arm), 2.05, 2.35, skin)
-    b = np.array(out, np.float32); b[:, 0] = b[:, 0] * m + .1; b[:, 1] *= .5 + m / 2
+        y = tall - (k + 1) * .93 + .045; q = y + .88; o = .16 * (k in (1, 2)) - .12 * (k == 3)
+        soft(out, R, R + 1.12 + o, y, q, F - .5, B + .35, SKIN, fair + .05)                                                  # from the knuckle forwards
+        soft(out, L - .4, R + 1.02 + o, y + .02, q - .02, F - 1.0 - o, F, SKIN, fair)                                        # across the front
+        soft(out, L - .98, L, y + .04, q - .04, F - .9 - o, min(B - .3, F + 2.1), SKIN, fair - .03)                          # and back along the left
+    soft(out, L - .5, cx + .6, tall - .6, tall + .62, B - .3, 1.3, CLOTH, .03); soft(out, L - 1.15, L - .1, tall - .35, tall + .58, F - .1, B + .4, CLOTH, .03)
+    soft(out, L - 1.12, cx + r * .6, tall - .32, tall + .53, F - 1.0, F + .1, SKIN, fair + .04)                              # thumb, over the first finger
+    a = np.concatenate(out); a[:, 1] *= m; a[:, 2] -= math.tan(props.LEAN) * a[:, 1] * np.clip((1.7 - a[:, 2]) / 2, 0, 1); a[:, 0] -= (1 - m) * .3; out = []
+    forearm(out, h, arm); b = np.concatenate(out); b[:, 0] = b[:, 0] * m + .1; b[:, 1] *= .5 + m / 2
     return np.concatenate((a, b))
 
 
+@functools.lru_cache(None)
 def fist(side, arm=13, hero=0):
     """A fist in fingerless gloves, pointing along -z. side: -1 left, 1 right."""
-    h = HEROES[hero]; skin, glove, out, m = h["skin"], h["glove"], [], h["slim"]
-    dark, pale = tuple(c * .55 for c in skin), tuple(min(1, c * 1.12) for c in skin); hem = tuple(c * 1.9 for c in glove)
-    box(out, -1.8, 1.8, -1.3, 1.5, -1.9, 1.7, glove); box(out, -1.55, 1.55, 1.5, 1.72, -1.7, 1.3, tuple(c * 1.3 for c in glove))      # palm, back of the hand
-    box(out, -1.86, 1.86, -1.36, 1.6, -2.06, -1.86, hem)
+    h = HEROES[hero]; fair, out, m = h["skin"], [], h["slim"]; t = -side
+    soft(out, -1.82, 1.82, -1.3, 1.55, -2.15, 1.8, CLOTH, .02, .7, hide=((2, False),))                          # palm and back of the hand
     for k in range(4):
-        x, out_, w = -1.84 + k * .93, .22 * (k in (1, 2)), .84
-        box(out, x, x + w, -.1, 1.42 + out_ * .5, -3.0 - out_, -2.0, skin)                     # first joint
-        box(out, x + .06, x + w - .06, 1.30 + out_ * .5, 1.60 + out_ * .5, -2.55 - out_, -2.0, pale)       # knuckle
-        box(out, x + .04, x + w - .04, -1.25, -.1, -3.25 - out_, -2.25, tuple(c * .93 for c in skin))      # second joint
-        box(out, x + .06, x + w - .06, -1.55, -.95, -2.5, -.9, dark)                             # finger tips curled in
-        box(out, x + w, x + w + .09, -1.2, 1.3, -2.9 - out_ * .5, -2.0, dark)
-    t = -side
-    box(out, min(t * 1.7, t * 2.45), max(t * 1.7, t * 2.45), -.9, .5, -1.5, .9, glove)            # thumb
-    box(out, min(t * 1.6, t * 2.4), max(t * 1.6, t * 2.4), -1.0, .1, -2.9, -1.5, skin); box(out, min(t * .7, t * 1.9), max(t * .7, t * 1.9), -1.05, -.2, -3.5, -2.8, pale)
-    tube(out, 1.5, 2.6, 1.62, 1.5, glove); z = 2.6
-    for c in h["bands"]: n = 2.4 / len(h["bands"]); tube(out, z, z + n, 1.62, 1.66, c); z += n
-    if "sleeve" in h: tube(out, z, z + 2.6, 1.55, 1.7, skin); tube(out, z + 2.6, z + 3.2, 2.25, 2.3, tuple(c * .7 for c in h["sleeve"])); tube(out, z + 3.2, arm, 2.2, 2.7, h["sleeve"])
-    else: tube(out, z, z + 3.6, 1.5, 2.05, skin); tube(out, z + 3.6, max(z + 4, arm), 2.05, 2.35, skin)
-    a = np.array(out, np.float32); a[:, 0] *= m; a[:, 1] *= .5 + m / 2
+        x, o, w = -1.86 + k * .93, .22 * (k in (1, 2)) - .08 * (k == (0 if side < 0 else 3)), .92
+        soft(out, x, x + w, .05, 1.46 + o * .5, -3.15 - o, -1.75, SKIN, fair + .04, hide=((2, True),))                           # knuckle and first joint
+        soft(out, x + .02, x + w - .02, -1.35, .55, -3.25 - o, -2.2, SKIN, fair, hide=((2, True),))                                             # second joint
+        soft(out, x + .04, x + w - .04, -1.6, -.8, -2.9, -.9, SKIN, fair - .1, hide=((1, True),))                                               # finger tips curled in
+    soft(out, min(t * 1.4, t * 2.4), max(t * 1.4, t * 2.4), -.95, .5, -1.7, 1.0, CLOTH, .03)                                  # thumb
+    soft(out, min(t * 1.5, t * 2.35), max(t * 1.5, t * 2.35), -1.05, -.05, -3.1, -1.4, SKIN, fair + .03); soft(out, min(t * .6, t * 2.1), max(t * .6, t * 2.1), -1.1, -.25, -3.75, -2.95, SKIN, fair + .03)
+    forearm(out, h, arm); a = np.concatenate(out); a[:, 0] *= m; a[:, 1] *= .5 + m / 2
     return a
 
 
@@ -722,6 +762,7 @@ class Renderer:
         self.fig = program(FIG_V, FIG_F, ("a_pos", "a_prev", "a_off", "a_px", "a_nrm", "a_info", "a_fade"))
         self.skin = program(BODY_V, FIG_F, ("a_grid",))
         self.flat = program(FLAT_V, FLAT_F, ("a_pos", "a_col"))
+        self.pane = program(GLASS_V, GLASS_F, ("a_pos", "a_nrm"))
         self.pic = program(PIC_V, PIC_F, ("a_pos", "a_uv"))
         self.locs = {}
         self.solid, self.far, self.front, self.hudq, self.rain, self.open, self.below = (Mesh((3, 3)) for _ in range(7))
@@ -731,7 +772,7 @@ class Renderer:
         self.town, self.town_far, self.glow, self.lines = Mesh((3, 3)), Mesh((3, 3)), Mesh((3, 4)), Mesh((3, 4))
         self.box, self.lit, self.brightest, self.kept = None, 1.0, {}, {}
         self.people, self.props, self.loose = Mesh(FIG), Mesh((3, 3)), Mesh((3, 3, 3, 2, 4))
-        self.glass, self.in_hand, self.hand_kind = Mesh((3, 4)), Mesh((3, 3)), None
+        self.glass, self.in_hand, self.hand_kind = Mesh((3, 4)), Mesh((3, 3)), None; self.bottles, self.my_glass, self.arm_glass = Mesh((3, 3)), Mesh((3, 3)), []
         self.arms, self.arm_mesh, self.sized, self.arm_was = [], [], {}, {}
         self.wardrobe = debug.Wardrobe(game.rom)
         self.roof, self.roof2, self.stack, self.worker, self.job = Mesh((3, 3)), Mesh((3, 3)), None, None, None
@@ -1057,7 +1098,7 @@ class Renderer:
     def _people(self):
         g = self.g
         cx, cy = g.cam
-        rows, made, glass, shade = [], [], [], []; self.bodies, self.arms = [], []
+        rows, made, glass, shade, bottles = [], [], [], [], []; self.bodies, self.arms = [], []
         for slot in [k for k in self.cells if k not in {t.slot for t in g.things}]: del self.cells[slot]
         for slot in [k for k in self.arrived if k not in {t.slot for t in g.things}]: del self.arrived[slot]
         for t in g.things:
@@ -1079,10 +1120,10 @@ class Renderer:
             if t.kind in props.WEAPONS and t.pieces and up >= 3:          # held or flying: laid over the original picture, turning with whoever holds it
                 im, x0, y0 = solid.compose(self.tiles, t.pieces)
                 holder = next((q for q in g.things if q.slot == g.holder(t.slot)), t)
-                mark = t.kind, im.tobytes(), im.shape
+                kind = g.looks(t); mark = kind, im.tobytes(), im.shape
                 if (im > 0).sum() < 6: continue
                 if mark not in self.sized: self.sized[mark] = props.measure(t.kind, im, g.pal)
-                grip, tip = (np.array((x0 + cx - holder.x + q[0], holder.ground - (y0 + cy) - q[1])) for q in self.sized[mark][:2]); you = holder.slot == 0xB800; now = props.wielded(self.atlas, t.kind, grip, tip, self.sized[mark][2])
+                grip, tip = (np.array((x0 + cx - holder.x + q[0], holder.ground - (y0 + cy) - q[1])) for q in self.sized[mark][:2]); you = holder.slot == 0xB800; now = tuple(props.wielded(a, kind, grip, tip, self.sized[mark][2]) for a in (self.atlas, None))
                 # your own picture is streamed in and shows a tick late: so does what you hold, or it would jump out of your hand
                 late = self.arm_was.get(t.slot); self.arm_was[t.slot] = (g.tick, t.kind, now) if you else None
                 if you and late and late[1] == t.kind and 0 <= g.tick - late[0] <= 2: now = late[2]
@@ -1091,7 +1132,7 @@ class Renderer:
                 stage = min(3, max(0, (t.pieces[0][4] & 0x7FF) - 0xDE)); model = props.drip(self.atlas, stage, max(2, up - 16 - 5)).copy()
                 model[:, 0] += t.x + 4; model[:, 2] += line_at(self.level["wall"], t.x) * ZS + 7; made.append(model); continue
             if t.kind == 0x43 and self.level.get("presses"): continue       # the rest of a press's rods: part of the one below
-            model = None if t.foe or me or not t.pieces else props.shape(self.atlas, t.kind, frame == 0 or t.kind in props.WEAPONS)
+            model = None if t.foe or me or not t.pieces else props.shape(self.atlas, g.looks(t), frame == 0 or t.kind in props.WEAPONS)
             if t.kind == 0x42 and self.level.get("presses"):
                 model = props.press(self.atlas, up).copy(); model[:, 0] += t.x; model[:, 1] += up; model[:, 2] += t.ground * ZS; made.append(model)
                 shade += [((t.x + dx, 0, t.ground + dz / ZS), 26, .75 - up / 400, False) for dx, dz in places.PLATES]; continue
@@ -1099,6 +1140,7 @@ class Renderer:
                 x0 = min(p[0] for p in t.pieces); x1 = max(p[0] + p[2] * 8 for p in t.pieces); X = (x0 + x1) / 2 + cx
                 model[:, 0] += X; model[:, 1] += up; model[:, 2] += t.ground * ZS
                 if t.kind == 0x11: glass += props.panes(X, t.ground * ZS, up)
+                if t.kind == 0x09: clear = props.shape(None, g.looks(t), True); clear[:, :3] += X, up, t.ground * ZS; bottles.append(clear)
                 made.append(model); shade.append(((X, 0, t.ground), min(30, float(np.ptp(model[:, 0])) / 2 + 3), .6, False))
                 continue
             if thing:                                         # bins, tables, machines: real shapes
@@ -1144,9 +1186,9 @@ class Renderer:
         for mesh, rows_ in zip(self.leaf, self._leaves() if "leaves" in self.level else ()): mesh.set(rows_)
         if "belts" in self.level: made.append(places.belts(self.level, self.atlas, g.tick, (g.cam[0] - 1100, g.cam[0] + 1500)))
         self.people.set(np.concatenate(rows) if rows else np.zeros((0, 19)))
-        self.props.set(np.concatenate(made) if made else np.zeros((0, 6))); self.glass.set(glass)
-        while len(self.arm_mesh) < len(self.arms): self.arm_mesh.append(Mesh((3, 3)))
-        for m, (*_, rows_) in zip(self.arm_mesh, self.arms): m.set(rows_)
+        self.props.set(np.concatenate(made) if made else np.zeros((0, 6))); self.glass.set(glass); self.bottles.set(np.concatenate(bottles) if bottles else [])
+        while len(self.arm_mesh) < len(self.arms): self.arm_mesh.append(Mesh((3, 3))); self.arm_glass.append(Mesh((3, 3)))
+        for m, c, (*_, rows_) in zip(self.arm_mesh, self.arm_glass, self.arms): m.set(rows_[0]); c.set(rows_[1])
         s = []
         for (x, h, y), r, al, me in shade:
             z = y * ZS
@@ -1172,6 +1214,13 @@ class Renderer:
         self.loose.set(rows)
 
     # ------------ drawing
+    def _bottles(self, mesh, mvp, model=np.eye(4), lit=.9):
+        """Things made of glass, the far side first. Blending must be on, and the rest drawn already."""
+        if not mesh.n: return
+        p = self.pane; self._common(p, mvp, None); m = mvp[[0, 1, 3]]
+        glUniformMatrix4fv(self.u(p, "u_model"), 1, GL_TRUE, np.asarray(model, np.float32)); glUniform3f(self.u(p, "u_eye"), *np.linalg.solve(m[:, :3], -m[:, 3])); glUniform1f(self.u(p, "u_lit"), lit)
+        for far in (1, 0): glUniform1f(self.u(p, "u_far"), far); mesh.draw()
+
     def _common(self, prog, mvp, eye):
         glUseProgram(prog)
         glUniformMatrix4fv(self.u(prog, "u_mvp"), 1, GL_TRUE, mvp.astype(np.float32))
@@ -1243,7 +1292,8 @@ class Renderer:
             self._solids(mvp @ flip, (eye[0], -eye[1], eye[2]), t, True, not show_me, True); glClear(GL_DEPTH_BUFFER_BIT)      # the mirror image only colours the floor: nothing real may lose to it
             glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
         self._common(self.world, mvp, eye); self._map(self.t_map, .5 if self.level.get("holes") else 0)
-        glUniform1f(self.u(self.world, "u_gloss"), gloss); self.floor.draw(); glUniform1f(self.u(self.world, "u_gloss"), 0)
+        glUniform1f(self.u(self.world, "u_gloss"), gloss); glUniform3f(self.u(self.world, "u_tone"), *self.level.get("tone", (0, 0, 0)))
+        self.floor.draw(); glUniform1f(self.u(self.world, "u_gloss"), 0); glUniform3f(self.u(self.world, "u_tone"), 0, 0, 0)
         if self.road.n:
             self._common(self.city, mvp, eye); glUniform1f(self.u(self.city, "u_gloss"), gloss * .85); self.road.draw()
         if self.level.get("sea"): self._sea(mvp, eye, t)
@@ -1258,7 +1308,8 @@ class Renderer:
             glUniform4f(self.u(self.flat, "u_tint"), *(self.lit,) * 4); self.glow.draw()
             if near: low, high = self.box or ((0,) * 3, (0,) * 3); glUniform3f(self.u(self.flat, "u_lo"), *low); glUniform3f(self.u(self.flat, "u_hi"), *high)
             glUniform4f(self.u(self.flat, "u_tint"), 1, 1, 1, 1)
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); self.shadows.draw(); self.glass.draw()
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); self.shadows.draw(); self.glass.draw(); self._bottles(self.bottles, mvp)
+        for _, clear, model in self._held(eye, t, show_me): self._bottles(clear, mvp, model)
         glDepthMask(True); glDisable(GL_BLEND)
         self.gritty = False
         if self.level.get("rain") and not self.box: self._rain(mvp, eye, t, show_me)
@@ -1313,10 +1364,7 @@ class Renderer:
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_ALPHA_TO_ONE)
         if self.props.n or self.arms:
             self._common(self.city, mvp, eye); self.props.draw()
-            for (you, who, _), mesh in zip(self.arms, self.arm_mesh):
-                if you and not me: continue
-                x, h, z = (a + (b - a) * t for a, b in zip(who.prev, who.pos)); z *= ZS; d = math.hypot(eye[0] - x, eye[2] - z) or 1; c, s = (eye[2] - z) / d, (eye[0] - x) / d
-                glUniformMatrix4fv(self.u(self.city, "u_model"), 1, GL_TRUE, np.array([[c, 0, s, x], [0, 1, 0, 0], [-s, 0, c, z], [0, 0, 0, 1]], np.float32)); mesh.draw()
+            for mesh, _, model in self._held(eye, t, me): glUniformMatrix4fv(self.u(self.city, "u_model"), 1, GL_TRUE, model); mesh.draw()
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); glEnable(GL_SAMPLE_ALPHA_TO_ONE)
         self._common(self.skin, mvp, eye); p, own = self.skin, None
         for you, at, was, off, cell, W, H, thick, fade, shines in self.bodies:
@@ -1326,6 +1374,13 @@ class Renderer:
             glUniform2f(self.u(p, "u_size"), W, H); glUniform2f(self.u(p, "u_thick"), *thick); glUniform1f(self.u(p, "u_fade"), fade)
             self.grid.draw(min(self.grid.n, (H + 1) // 2 * CELL_W // 2 * 8))
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_ALPHA_TO_ONE)
+
+    def _held(self, eye, t, me):
+        """What people hold, turned towards you like their pictures."""
+        for (you, who, _), mesh, clear in zip(self.arms, self.arm_mesh, self.arm_glass):
+            if you and not me: continue
+            x, h, z = (a + (b - a) * t for a, b in zip(who.prev, who.pos)); z *= ZS; d = math.hypot(eye[0] - x, eye[2] - z) or 1; c, s = (eye[2] - z) / d, (eye[0] - x) / d
+            yield mesh, clear, np.array([[c, 0, s, x], [0, 1, 0, 0], [-s, 0, c, z], [0, 0, 0, 1]], np.float32)
 
     def _rain(self, mvp, eye, t, show_me):
         """Light rain all the time; three times as much while the original has its cloudburst."""
@@ -1387,7 +1442,7 @@ class Renderer:
         def slab(e, col, a=1.0): return [(-e, e, 0, *col, a), (e, e, 0, *col, a), (e, -e, 0, *col, a), (-e, -e, 0, *col, a)]
         beat = .75 + .25 * math.sin(self.g.tick * .15)
         self.draw_flat(mvp, slab(size, (beat, .84 * beat, .22 * beat)) + slab(size * .92, (.03, .05, .13)) + slab(size * .80, (.08, .13, .28)), True, True)
-        rows = props.badge(self.atlas, t.kind)
+        rows = props.badge(self.atlas, self.g.looks(t))
         if rows is not None:
             self._common(self.city, mvp @ np.diag([size, size, 1e-3, 1.0]), (0, 0, 0)); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND)
             glUniform1f(self.u(self.city, "u_gi"), 0); glUniform1f(self.u(self.city, "u_grit"), 0); self.badge.set(rows); self.badge.draw(); return
@@ -1462,8 +1517,10 @@ class Renderer:
         self._common(self.flat, mvp, (0, 0, 0)); self.hands[side].draw()
         kind = self.g.weapon if self.g.playing else None
         if side == 1 and kind in props.WEAPONS:               # what you picked up is in your right fist
-            if kind != self.hand_kind: self.hand_kind = kind; self.in_hand.set(props.in_fist(self.atlas, kind))
+            kind = self.g.in_hand()
+            if kind != self.hand_kind: self.hand_kind = kind; self.in_hand.set(props.in_fist(self.atlas, kind)); self.my_glass.set(props.in_fist(None, kind))
             self._common(self.city, mvp, (0, 0, 0)); glUniform1f(self.u(self.city, "u_gi"), 0); glUniform1f(self.u(self.city, "u_grit"), 0); self.in_hand.draw()
+            glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); self._bottles(self.my_glass, mvp, lit=1); glDisable(GL_BLEND)
 
     def hud(self, mvp):
         """Score and health bars; one unit = one game pixel, y down is negative."""
@@ -1474,6 +1531,11 @@ class Renderer:
         # pieces face +z here
         self._common(self.sprite, mvp, (0, 0, 1e5)); glUniform2f(self.u(self.sprite, "u_range"), *far)
         glUniform1f(self.u(self.sprite, "u_t"), 1); self.loose.draw()
+
+    def cutaway(self, mvp):
+        """The police car's part of the special, framed, with nothing else over it."""
+        b, h = .5 * 1.36 + .015, .515
+        self.draw_flat(mvp, [(-b, h, 0, .01, .01, .02, 1), (b, h, 0, .01, .01, .02, 1), (b, -h, 0, .01, .01, .02, 1), (-b, -h, 0, .01, .01, .02, 1)], True, True); self.screen(mvp)
 
     def screen(self, mvp):
         """Menus and cutscenes on a flat screen of height 1, centred."""

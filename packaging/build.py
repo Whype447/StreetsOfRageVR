@@ -33,6 +33,7 @@ def common(top, xr_dir, wheels, site, std, core):
         p = os.path.join(std, d); shutil.rmtree(p) if os.path.isdir(p) else os.path.exists(p) and os.remove(p)
     shutil.copytree(PARTS + "/licences", app + "/licences")
     shutil.copy(ME + "/README.txt", top); shutil.copy(ME + "/CHANGES.txt", app)
+    with open(app + "/version", "w") as f: f.write(VERSION)
     from py_compile import PycInvalidationMode as M
     compileall.compile_dir(app, maxlevels=0, quiet=2, invalidation_mode=M.CHECKED_HASH, stripdir=top)      # ours: may be edited in Notepad
     compileall.compile_dir(app + "/python", quiet=2, invalidation_mode=M.UNCHECKED_HASH, stripdir=top)

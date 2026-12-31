@@ -40,7 +40,9 @@ CLOCK = 0xFB58                                           # frames until the time
 CAM_MIN = 0xE0D0                                         # unused by the game: how far back we let it scroll
 PLAYER, PARTNER, SLOTS = 0xB800, 0xB880, range(0xB900, 0xDA00, 0x80)      # 0x80 bytes each; the partner is only there in the original's demo
 YOUR_TILES, THEIR_TILES = range(0x580, 0x5C0), range(0x5C0, 0x600)
+SMASHED = 0x6FCAE                                        # the drawings of a broken bottle
 CALL = 0x29                                              # the police car being called (your special)
+CAR = 768                                                # how far back down the street it stops
 FOE_KINDS, BOSS_KINDS = set(range(0x20, 0x3F)) - {CALL}, range(0x55, 0x60)
 BREAKABLE = {0x18, 0x19, 0x1B, 0x1C, 0x1D, 0x41, 0x45}
 PICKUPS = {0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x3F, 0x40, 0x47, 0x48, 0x4B, 0x4C}    # lying in the street, taken with a punch
@@ -301,8 +303,10 @@ class Game:
         if not self.calling: self.trip = 0
         elif x < self.where - 4 and self.trip == 0: self.trip = 1
         elif x >= self.where and self.trip == 1: self.trip = 2       # and back again
-        if self.calling and self.trip < 2:                   # the picture runs back to the start to show the police car
-            self._poke(CAM_MIN, 0); self._poke(CAM_MIN + 2, 0); return
+        if self.calling and self.trip < 2:                   # the picture runs back to the police car, stops there and follows the shot
+            stop = max(0, self.where - CAR)                  # just as far as in the original, also when you had walked back
+            if self.trip == 0 or self.sw(CAM_DONE) <= self.where - 1: self._poke(CAM_DONE, stop)
+            self._poke(CAM_MIN, stop); self._poke(CAM_MIN + 2, 0); return
         if self.start_x is None: self.start_x = x; self.furthest = x
         if rnd >= 6:
             low = self.sw(CAM_DONE) if rnd == 7 else x
@@ -395,6 +399,19 @@ class Game:
     def holder(self, slot):
         """Whose hand a weapon is in, if any. The upper byte of the first word is how much use is left in it."""
         return self.w(slot + 0x52) if self.w(slot + 0x50) & 1 else 0
+
+    @property
+    def away(self):
+        """The special has taken the picture back down the street to the police car."""
+        return self.calling and self.cam[0] < self.where - 24
+
+    def looks(self, t):
+        """What a thing is to be drawn as: its kind, or 0x109 for a bottle that has been smashed on someone (it then has its own drawings)."""
+        return 0x109 if t.kind == 0x09 and self.long(t.slot + 4) == SMASHED else t.kind
+
+    def in_hand(self):
+        """What you hold, as it looks now."""
+        return next((self.looks(t) for t in self.things if self._yours(t.slot)), self.weapon)
 
     def _yours(self, slot): return slot != PLAYER and self.w(slot) >> 8 in WEAPONS and self.holder(slot) == PLAYER
 

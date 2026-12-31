@@ -323,9 +323,11 @@ if __name__ == "__main__":
             if os.path.exists(log): os.replace(log, os.path.join(home(), "log-before.txt"))      # keeps the one from the last time
             sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
     except OSError: pass
-    try:
-        with open(os.path.join(APP, "packed")) as f: build = f.read()
-    except OSError: build = "no build number"
+    build = ""
+    for name in ("version", "packed"):                       # packed: the single file's own number
+        try:
+            with open(os.path.join(APP, name)) as f: build = f.read()
+        except OSError: pass
     print(NAME, build, time.strftime("%Y-%m-%d %H:%M"), sys.version.split()[0], sys.platform, sys.argv[1:])
     try: sys.exit(main() if "--headset" in sys.argv else main() and 0)
     except Exception:

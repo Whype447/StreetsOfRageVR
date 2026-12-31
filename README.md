@@ -90,9 +90,9 @@ Run `add-to-applications-menu.sh` once if you want the mod, with its icon, in yo
 
 ### Steam Frame without a PC
 
-**Version 0.8.0 doesn't start on the Steam Frame itself yet. A fix is being worked on.** Until then, play from a Windows PC over Steam Link with the Windows version, which works.
+**Version 0.8.0 doesn't start on the Steam Frame itself. Version 0.8.1, coming soon, does.** Until then, play from a Windows PC over Steam Link with the Windows version, which works.
 
-The steps for when it does:
+The steps:
 
 1. On the headset, open the dashboard, choose **+** (Launch Program), then **Desktop**.
 2. Copy `Streets-of-Rage-VR-0.8.0-Steam-Frame.tar.gz` and your game file onto the headset. Extract the download in your home folder and put the game file in the extracted folder.
@@ -142,7 +142,7 @@ Start the PC software before the mod, and pick the right **OpenXR runtime**, the
 
 **"Should work"** means that the headset's software supports what the mod uses, but nobody has tried it. Reports are welcome.
 
-The Linux version has only run with a simulated headset. The 0.8.0 Steam Frame version that needs no PC was tried on a real one and doesn't start.
+The Linux version has only run with a simulated headset. The Steam Frame version that needs no PC runs on a real one from 0.8.1, not in 0.8.0.
 
 ## Controls
 

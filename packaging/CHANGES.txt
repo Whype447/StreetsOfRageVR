@@ -1,10 +1,20 @@
 WHAT CHANGED, BUILD BY BUILD
 
-0.8.1, TEST VERSION FOR THE STEAM FRAME WITHOUT A PC (same game inside)
-  Linux and Steam Frame: tries three ways to connect to the headset by itself, remembers
-  the one that works, and writes much more into saves/log.txt.
-  Steam Frame: one file instead of a folder. It finds the game file in Downloads and
-  offers to add itself to the Steam library, with the cover picture.
+0.8.1
+  The police special works as in the original, in every view: the picture runs back
+  down the street, stops at the police car, shows the bazooka being fired and
+  follows the shot home. In first and 3rd person it fills a large screen.
+  The bottle is slimmer and made of real see-through glass. After it has been
+  smashed on someone you hold the jagged half, as in the original.
+  First-person hands are drawn in the original's own colours, with softer shapes.
+  Round 1: the footpath is less green, closer to the original.
+  Movement follows the headset's own time in every version, so the picture shakes less.
+  Steam Frame without a PC: starts now, as one file instead of a folder. It finds the
+  game file in Downloads and offers to add itself to your Steam library, with the cover
+  picture. Both eyes are drawn in one go, at 72 pictures a second.
+  Linux and Steam Frame: tries several ways to connect to the headset by itself and
+  remembers the one that works.
+  saves/log.txt now has the speed in it ("Speed:"), for reports about a shaky picture.
 
 0.8.0, FIRST PACKAGED VERSION (build 12 inside)
   Nothing to install any more: Python and the emulator core come in the folder.
