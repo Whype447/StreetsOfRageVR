@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="200" alt="Streets of Rage VR"></p>
+<p align="center"><img src="docs/icon.png" width="420" alt="Streets of Rage cover art, with Axel in a Quest 3, Adam in a Steam Frame and Blaze in a Bigscreen Beyond 2"></p>
 
 # Streets of Rage VR
 
@@ -292,7 +292,7 @@ What changed in each build is in [CHANGES.txt](packaging/CHANGES.txt).
 
 ## Credits and licences
 
-- *Streets of Rage* and its characters belong to **Sega**. No game file is in this repository or its downloads. The screenshots show the game running in the mod.
+- *Streets of Rage*, its characters and its cover art belong to **Sega**. The headsets on the cover were added for this mod. No game file is in this repository or its downloads. The screenshots show the game running in the mod.
 - The emulator core is [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) by Charles MacDonald and Eke-Eke. Its licence allows sharing it but **not selling it or using it commercially**.
 - The other parts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- The mod's own code is under the [MIT licence](LICENSE).
+- The mod's own code is under the [MIT licence](LICENSE). The cover picture and icons are not.
