@@ -1,0 +1,577 @@
+"""Headset mode (OpenXR: SteamVR, Virtual Desktop / VDXR). The game lives in game.py.
+
+Punch by punching. Left stick walks where you look, right stick turns (pull back for a
+full turn-around), click the right stick to go round the three views."""
+import ctypes, math, os, sys, time
+import glfw, xr
+import numpy as np
+import xr.utils.gl as xgl
+from xr.utils.gl import ContextObject
+from OpenGL.GL import *
+import pad
+import render as R
+from game import *
+from menu import Menu, act_on, load as load_settings, save as save_settings, FIRST, THIRD, THEATRE, SPAWNS, INPUTS
+from sor1_3d import walk, look_side
+
+PX = 36.0            # game pixels per metre: makes Axel about 1.75 m tall
+PUNCH_SPEED = 1.5    # metres per second a fist must travel to count
+TURN = math.radians(45)
+HAND = .76           # size of your fists in first person; lower = smaller
+DEAD = .2                 # stick movement ignored around the middle
+KEY = (255, 0, 255)       # COLOUR KEY passthrough: set the same colour in Virtual Desktop or Steam Link
+TABLE = 430.0             # game pixels per metre on the tabletop
+FRAME_EXT = "XR_VALVE_frame_controller_interaction"
+EGL_EXT = "XR_MNDX_egl_enable"                 # Linux only: the other way of handing over pictures (see Window)
+
+V, F, BOOL, POSE, BUZZ = (xr.ActionType.VECTOR2F_INPUT, xr.ActionType.FLOAT_INPUT, xr.ActionType.BOOLEAN_INPUT,
+                          xr.ActionType.POSE_INPUT, xr.ActionType.VIBRATION_OUTPUT)
+KINDS = dict(move=V, turn=V, punch_l=F, punch_r=F, jump=BOOL, special=BOOL, start=BOOL, view=BOOL, recentre=BOOL,
+             grip_l=POSE, grip_r=POSE, aim_l=POSE, aim_r=POSE, buzz_l=BUZZ, buzz_r=BUZZ)
+COMMON = dict(grip_l="left/input/grip/pose", grip_r="right/input/grip/pose", aim_l="left/input/aim/pose",
+              aim_r="right/input/aim/pose", buzz_l="left/output/haptic", buzz_r="right/output/haptic")
+STICKS = dict(COMMON, move="left/input/thumbstick", turn="right/input/thumbstick",
+              punch_l="left/input/trigger/value", punch_r="right/input/trigger/value",
+              jump="right/input/a/click", special="right/input/b/click",
+              view="right/input/thumbstick/click", recentre="left/input/thumbstick/click")
+XY = [dict(STICKS, start="left/input/menu/click"), dict(start="left/input/y/click")]      # sticks, A and B on the right, X and Y on the left
+WMR = dict(STICKS, jump="right/input/squeeze/click", special="left/input/squeeze/click", start="left/input/menu/click")        # sticks, but no A or B
+# Every kind of controller: what each button does, and the extension it needs (None: always known).
+# The runtime picks the entry of the controller in your hands; without one it converts the nearest.
+PROFILES = {
+    "/interaction_profiles/valve/frame_controller_valve": (FRAME_EXT, [dict(STICKS, start="left/input/view/click"), dict(start="right/input/menu/click")]),
+    "/interaction_profiles/oculus/touch_controller": (None, XY),                                           # Quest, Rift, Rift S
+    "/interaction_profiles/bytedance/pico4_controller": ("XR_BD_controller_interaction", XY),
+    "/interaction_profiles/bytedance/pico_neo3_controller": ("XR_BD_controller_interaction", XY),
+    "/interaction_profiles/bytedance/pico_ultra_controller_bd": ("XR_BD_ultra_controller_interaction", XY),
+    "/interaction_profiles/valve/index_controller": (None, [dict(STICKS, start="left/input/b/click"), dict(start="left/input/a/click")]),     # Index, also with Bigscreen Beyond and Pimax
+    "/interaction_profiles/hp/mixed_reality_controller": ("XR_EXT_hp_mixed_reality_controller", XY),
+    "/interaction_profiles/htc/vive_cosmos_controller": ("XR_HTC_vive_cosmos_controller_interaction", XY),
+    "/interaction_profiles/htc/vive_focus3_controller": ("XR_HTC_vive_focus3_controller_interaction", XY),
+    "/interaction_profiles/microsoft/motion_controller": (None, [WMR]),
+    "/interaction_profiles/samsung/odyssey_controller": ("XR_EXT_samsung_odyssey_controller", [WMR]),
+    "/interaction_profiles/htc/vive_controller": (None, [dict(WMR, move="left/input/trackpad", turn="right/input/trackpad",               # Vive wands: touch pads for sticks
+                                                          view="right/input/menu/click", recentre="left/input/trackpad/click")]),
+    "/interaction_profiles/khr/generic_controller": ("XR_KHR_generic_controller", [dict(STICKS, jump="right/input/primary/click",          # any other: PS VR2 Sense, Pimax Crystal...
+                                                          special="right/input/secondary/click", start="left/input/secondary/click")]),
+    "/interaction_profiles/khr/simple_controller": (None, [dict(COMMON, start="left/input/menu/click", jump="right/input/select/click", special="left/input/select/click")]),
+}
+
+
+class Window:
+    """The desktop window: a graphics context, and a mirror of what you see."""
+    def __init__(self, egl=False):
+        if not glfw.init(): raise SystemExit("Could not open a window")
+        glfw.default_window_hints()
+        if egl: glfw.window_hint(glfw.CONTEXT_CREATION_API, glfw.EGL_CONTEXT_API)
+        self.w = glfw.create_window(960, 720, "Streets of Rage VR (close this window to quit)", None, None)
+        if not self.w: raise SystemExit("Could not create an OpenGL window")
+        self.make_current(); glfw.swap_interval(0)
+        self.egl = egl_details() if egl else None
+        if ICON: glfw.set_window_icon(self.w, len(ICON), ICON)
+    def make_current(self): glfw.make_context_current(self.w)
+    def done_current(self): glfw.make_context_current(None)
+    def destroy(self): glfw.destroy_window(self.w)
+
+
+ICON = []                                                 # pictures for the window's corner, if the launcher brought any
+
+
+def egl_details():
+    """The window's EGL display, context, settings and way to look up functions, straight from the system's library."""
+    egl = ctypes.CDLL("libEGL.so.1"); P, I = ctypes.c_void_p, ctypes.c_int32
+    egl.eglGetCurrentDisplay.restype = egl.eglGetCurrentContext.restype = P
+    show, ctx, number, count, found = P(egl.eglGetCurrentDisplay()), P(egl.eglGetCurrentContext()), I(), I(), P()
+    CONFIG_ID, NONE = 0x3028, 0x3038
+    egl.eglQueryContext(show, ctx, CONFIG_ID, ctypes.byref(number))
+    egl.eglChooseConfig(show, (I * 3)(CONFIG_ID, number.value, NONE), ctypes.byref(found), 1, ctypes.byref(count))
+    if not (show and ctx and found): raise SystemExit("The graphics driver did not give the game a usable window.")
+    return show, ctx, found, egl.eglGetProcAddress
+
+
+class EGLBinding:
+    def __init__(self, window):
+        window.make_current(); show, ctx, config, proc = window.egl
+        self.graphics_binding = xr.GraphicsBindingEGLMNDX(get_proc_address=ctypes.cast(proc, xr.PFN_xrEglGetProcAddressMNDX),
+                                                          display=show.value, config=config.value, context=ctx.value)
+        self.pointer = ctypes.cast(ctypes.pointer(self.graphics_binding), ctypes.c_void_p)
+
+
+def bind_graphics(window):
+    """Our own choice: the library's tries EGL first, and newer PyOpenGL versions stop there on Windows."""
+    if window.egl: return EGLBinding(window)
+    return (xgl.WGLGraphicsBinding if os.name == "nt" else xgl.GLXGraphicsBinding)(window)
+xgl.create_graphics_binding = bind_graphics
+
+
+FORMAT = [None]
+def pick_format(formats):
+    for f in (GL_SRGB8_ALPHA8, GL_RGBA8, GL_RGBA16F, GL_RGB10_A2):
+        if int(f) in [int(x) for x in formats]: FORMAT[0] = f; return f
+    raise RuntimeError("The headset offers no usable picture format")
+xgl.OpenGLGraphics.select_color_swapchain_format = staticmethod(pick_format)
+
+
+def make_actions(ctx, names):
+    acts = {n: xr.create_action(ctx.default_action_set, xr.ActionCreateInfo(
+        action_type=k, action_name=n, localized_action_name=n.replace("_", " "))) for n, k in KINDS.items()}
+    for profile, (needs, sets) in PROFILES.items():
+        if needs and needs not in names: continue
+        binds = [xr.ActionSuggestedBinding(acts[n], xr.string_to_path(ctx.instance, "/user/hand/" + p))
+                 for s in sets for n, p in s.items()]
+        try:
+            xr.suggest_interaction_profile_bindings(ctx.instance, xr.InteractionProfileSuggestedBinding(
+                interaction_profile=xr.string_to_path(ctx.instance, profile),
+                count_suggested_bindings=len(binds),
+                suggested_bindings=(xr.ActionSuggestedBinding * len(binds))(*binds)))
+        except xr.exception.XrException as e:
+            print("Controller type skipped:", profile.split("/")[-1], type(e).__name__)
+    return acts
+
+
+def pose_matrix(p):
+    q, t = p.orientation, p.position
+    x, y, z, w = q.x, q.y, q.z, q.w
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), t.x],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), t.y],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), t.z], [0, 0, 0, 1.0]])
+
+def rigid_inverse(m):
+    r = m[:3, :3].T; out = np.eye(4); out[:3, :3] = r; out[:3, 3] = -r @ m[:3, 3]; return out
+
+def heading(m): return math.atan2(m[0, 2], m[2, 2])      # 0 = looking along -z, + = left
+
+
+class Body:
+    """Ties the room you stand in to the place your character stands in."""
+    def __init__(self):
+        self.home, self.yaw, self.ready = np.zeros(3), 0.0, False
+        self.seat, self.seat_yaw = np.zeros(3), 0.0           # where screens and models are placed
+    def recentre(self, head, face=1):
+        """Look straight ahead: along the street, or back down it when facing left."""
+        self.seat, self.seat_yaw, self.ready = head[:3, 3].copy(), heading(head), True
+        self.home, self.yaw = self.seat.copy(), self.seat_yaw + (0 if face > 0 else math.pi)
+    def turn(self, by, head):
+        off = head[:3, 3] - self.home                     # spin around your head, not the room
+        self.home = head[:3, 3] - R.turn_y(by)[:3, :3] @ off
+        self.yaw += by
+    def orbit(self, by, head):
+        off = head[:3, 3] - self.seat
+        self.seat = head[:3, 3] - R.turn_y(by)[:3, :3] @ off; self.seat_yaw += by
+    def to_room(self, x, up, z):
+        """Game space -> room space, with the character at (x, z)."""
+        return (R.translate(*self.home) @ R.turn_y(math.pi / 2 + self.yaw) @ R.scale(1 / PX)
+                @ R.translate(-x, -(R.EYE + up), -z))
+    def ahead(self): return R.translate(*self.seat) @ R.turn_y(self.seat_yaw)
+
+
+class Fist:
+    """Spots a real punch: the hand moving quickly away from the head."""
+    def __init__(self): self.track, self.armed, self.pose = [], True, None
+    def seen(self, now, pose, head, easy=True):
+        self.pose = pose
+        self.track = [s for s in self.track if now - s[0] < .06] + [(now, pose[:3, 3] - head[:3, 3])]
+        if len(self.track) < 2 or now - self.track[0][0] < .015: return False
+        a, b = self.track[0], self.track[-1]
+        v = (b[1] - a[1]) / (b[0] - a[0])
+        flat = b[1] * (1, 0, 1)
+        out = float(v @ flat) / (np.linalg.norm(flat) + 1e-6)
+        if easy and out > PUNCH_SPEED * .35: out = math.hypot(out, .75 * float(v[1]))       # reaching up or down counts too
+        elif not easy and v[1] > abs(out): out = 0.0           # straight up is not a punch at anyone
+        if out < PUNCH_SPEED * .4: self.armed = True
+        if self.armed and out > PUNCH_SPEED: self.armed = False; return True
+        return False
+
+
+def buzz(ctx, action, strength, ms):
+    v = xr.HapticVibration(amplitude=strength, duration=int(ms * 1e6), frequency=xr.FREQUENCY_UNSPECIFIED)
+    try:
+        xr.apply_haptic_feedback(ctx.session, xr.HapticActionInfo(action=action), v)
+    except xr.exception.XrException: pass
+
+
+# "The headset's own menu is in front" is an answer, not a failure. The library raises it as an error by default,
+# which used to end the game the moment that menu opened. "No event waiting" does have to stay one: its loop needs it.
+xr.exception.raise_on_qualified_success = False
+xr.exception.EventUnavailable.is_exception = staticmethod(lambda: True)
+LOST = (xr.exception.SessionLostError, xr.exception.InstanceLostError, xr.exception.SessionNotRunningError)
+PATIENCE = 600                                               # seconds to wait for a headset that went away
+
+
+class Headset(ContextObject):
+    """The library's connection to the headset, made to survive what headsets really do."""
+    closed = False                                           # the desktop window was closed while the headset was away
+    def poll_xr_events(self):
+        stop = again = False
+        for _ in range(64):
+            try: super().poll_xr_events(); known = True
+            except ValueError: known = False                 # news from a runtime newer than the library: skip it, read on
+            stop |= self.exit_render_loop; again |= self.request_restart
+            if known: break
+        if not self.session_is_running:                      # nobody draws now, so look after the window from here
+            glfw.poll_events()
+            if glfw.window_should_close(self.context_provider.w): stop = self.closed = True
+        self.exit_render_loop, self.request_restart = stop, again
+
+    def __enter__(self):
+        try: return super().__enter__()
+        except BaseException: self.__exit__(None, None, None); raise
+
+    def __exit__(self, *_):
+        """Let go of everything, also when the runtime has already gone."""
+        window = self.context_provider
+        for name, end in (("default_action_set", xr.destroy_action_set), ("space", xr.destroy_space), ("session", xr.destroy_session), ("graphics", lambda g: g.destroy()), ("instance", xr.destroy_instance)):
+            it = getattr(self, name, None); setattr(self, name, None)
+            if it is None: continue
+            if name == "graphics": window = None
+            try: end(it)
+            except Exception: pass
+        if window: window.destroy()
+
+
+def run(game):
+    """Play until the player leaves. If the headset drops the connection, wait for it and carry on from the same moment."""
+    keep = {}
+    while True:
+        try: again = connect(game, keep)
+        except SystemExit:
+            if "seen" not in keep: raise                     # it never worked: say why
+            again = True
+        if not again or time.time() - keep.get("seen", 0) > PATIENCE: return
+        if not keep.get("told"): print("The headset closed the connection. The game is paused and carries on when the headset is back."); keep["told"] = True
+        time.sleep(2)
+
+
+def connect(game, keep):
+    try: names = {(p.extension_name.decode() if isinstance(p.extension_name, bytes) else str(p.extension_name))
+                  for p in xr.enumerate_instance_extension_properties()}
+    except xr.exception.XrException as e:
+        raise SystemExit(f"No VR software found ({type(e).__name__}). Start SteamVR, Virtual Desktop or Meta Horizon Link first.")
+    if xr.KHR_OPENGL_ENABLE_EXTENSION_NAME not in names:
+        raise SystemExit("The VR software that is active on this computer cannot show this kind of game (OpenGL). "
+                         "In SteamVR, open Settings > OpenXR and choose SteamVR as the OpenXR runtime.")
+    egl = os.name != "nt" and os.environ.get("SOR_EGL") == "1" and EGL_EXT in names
+    ext = [xr.KHR_OPENGL_ENABLE_EXTENSION_NAME] + [EGL_EXT] * egl + sorted({e for e, _ in PROFILES.values() if e in names})
+    for version in (xr.Version(1, 0, 34), None):        # older runtimes only accept 1.0
+        app = xr.ApplicationInfo(application_name="SoR1 VR", engine_name="SoR1 VR")
+        if version: app.api_version = version
+        try:
+            return session(game, Headset(
+                context_provider=Window(egl),
+                session_create_info=xr.SessionCreateInfo(),      # its own: the library shares the default one between connections
+                instance_create_info=xr.InstanceCreateInfo(application_info=app, enabled_extension_names=ext),
+                reference_space_create_info=xr.ReferenceSpaceCreateInfo(
+                    reference_space_type=xr.ReferenceSpaceType.LOCAL)), names, keep)
+        except xr.exception.ApiVersionUnsupportedError: continue
+        except (xr.exception.FormFactorUnavailableError, xr.exception.FormFactorUnsupportedError):
+            raise SystemExit("The headset is not connected. Put it on, check that SteamVR, Virtual Desktop or Horizon Link sees it, and try again.")
+        except (xr.exception.RuntimeUnavailableError, xr.exception.RuntimeFailureError) as e:
+            raise SystemExit(f"The VR runtime did not start ({type(e).__name__}). Start SteamVR, Virtual Desktop or Meta Horizon Link first.")
+
+
+def session(game, context, names, keep):
+    """One stay in the headset. True when it ended without anyone asking for it, so it should be opened again."""
+    try: asked = show(game, context, names, keep)
+    except LOST: return True
+    return context.request_restart and not asked
+
+
+def show(game, context, names, keep):
+    window = context.context_provider; asked = False
+    with context as ctx:
+        window.make_current()
+        print("Headset:", xr.get_system_properties(ctx.instance, ctx.system_id).system_name, "| Steam Frame controllers:", FRAME_EXT in names)
+        glDisable(GL_FRAMEBUFFER_SRGB)                       # colours are written ready-made
+        view = R.Renderer(game, linear=FORMAT[0] != GL_SRGB8_ALPHA8)
+        canvas = R.Canvas(); view.update()
+        acts = make_actions(ctx, names)
+        try: blends = list(xr.enumerate_environment_blend_modes(ctx.instance, ctx.system_id, xr.ViewConfigurationType.PRIMARY_STEREO))
+        except xr.exception.XrException: blends = []
+        can = any(int(getattr(b, "value", b)) == int(xr.EnvironmentBlendMode.ALPHA_BLEND.value) for b in blends)
+        print("Passthrough:", "available" if can else "by colour key only")
+        play = Play(game, view, ctx, acts, can)
+        if "debug" in keep: play.menu.debug.update(keep["debug"])      # back after a break: the same cheats
+        keep["debug"] = play.menu.debug
+        for frame in ctx.frame_loop():
+            for _ in range(8):                               # what the runtime left behind isn't our error
+                if glGetError() == GL_NO_ERROR: break
+            keep["seen"], keep["told"] = time.time(), False
+            glfw.poll_events()
+            if glfw.window_should_close(window.w): asked = True; xr.request_exit_session(ctx.session); glfw.set_window_should_close(window.w, False)
+            play.think(frame)
+            if play.leaving: play.leaving = False; asked = True; xr.request_exit_session(ctx.session)
+            for n, eye in enumerate(ctx.view_loop(frame)):
+                target = ctx.graphics.swapchain_framebuffer
+                chain = ctx.swapchains[n]
+                canvas.begin(chain.width, chain.height)
+                play.draw(eye)
+                canvas.end(target)
+                if n == 0 and play.count % 2 == 0: mirror(window, target, chain)
+            see_room = play.sees_room()
+            ctx.environment_blend_mode = xr.EnvironmentBlendMode.ALPHA_BLEND if see_room else xr.EnvironmentBlendMode.OPAQUE
+            if ctx.render_layers and see_room:
+                ctx.render_layers[-1]._obj.layer_flags = xr.CompositionLayerFlags.BLEND_TEXTURE_SOURCE_ALPHA_BIT
+            play.count += 1
+    return asked or context.closed
+
+
+def mirror(window, source, chain):
+    w, h = glfw.get_framebuffer_size(window.w)
+    if min(w, h) < 1: return
+    cw, ch = chain.width, chain.height                       # crop to the window's shape
+    k = min(cw / w, ch / h); x, y = int((cw - w * k) / 2), int((ch - h * k) / 2)
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, source); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0)
+    glBlitFramebuffer(x, y, cw - x, ch - y, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR)
+    glfw.swap_buffers(window.w)
+    glBindFramebuffer(GL_FRAMEBUFFER, source)
+
+
+class Play:
+    def __init__(self, game, view, ctx, acts, can_passthrough=False):
+        self.g, self.view, self.ctx, self.acts = game, view, ctx, acts
+        self.body, self.fists = Body(), (Fist(), Fist())
+        self.set = load_settings(); self.menu = Menu(self.set, can_passthrough); self.leaving = False
+        self.g.cheats = self.menu.debug; self.pad = pad.headset()
+        if self.set["passthrough"] == "ON" and not can_passthrough: self.set["passthrough"] = "OFF"
+        self.spaces, self.was, self.held, self.by_hand = {}, {}, set(), self.set["input"] == INPUTS[0]
+        self.owed, self.then, self.count, self.dt = 0.0, time.perf_counter(), 0, .011
+        self.head, self.panel, self.last_fist = np.eye(4), None, 0
+        self.was_playing, self.shown_view, self.wait_release = False, self.set["view"], False
+        self.menu_at, self.shade, self.moving, self.aim, self.blink = np.eye(4), 0.0, False, None, 0.0
+        self.cam_was = self.cam_now = (0.0, 0.0)
+        self.head_space = xr.create_reference_space(ctx.session, xr.ReferenceSpaceCreateInfo(
+            reference_space_type=xr.ReferenceSpaceType.VIEW))
+
+    def sees_room(self):
+        return self.g.playing and self.set["view"] == THEATRE and self.set["passthrough"] == "ON" and self.menu.can_pass
+
+    def locate(self, space, when):
+        loc = xr.locate_space(space, self.ctx.space, when)
+        ok = xr.SPACE_LOCATION_POSITION_VALID_BIT | xr.SPACE_LOCATION_ORIENTATION_VALID_BIT
+        return pose_matrix(loc.pose) if loc.location_flags & ok == ok else None
+
+    def pressed(self, name, now):
+        """True only at the moment something goes down."""
+        before, self.was[name] = self.was.get(name, False), now
+        return now and not before
+
+    def think(self, frame):
+        g, ctx, when = self.g, self.ctx, frame.predicted_display_time
+        now = time.perf_counter(); self.dt = min(.05, now - self.then)
+        head = self.locate(self.head_space, when)
+        if head is not None:
+            self.head = head
+            if not self.body.ready: self.body.recentre(head)
+        if g.playing and not self.was_playing: self.body.recentre(self.head); self.panel = None
+        self.was_playing = g.playing
+        if self.set["view"] != self.shown_view:              # line the new view up with where you look now
+            self.shown_view = self.set["view"]; self.body.recentre(self.head, g.face); self.panel = self.aim = None
+        # the menu follows the game's own pause
+        if g.paused and not self.menu.open:
+            self.menu.show(stage=g.can_continue); self.wait_release = True
+            self.menu_at = R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.05, -1.25)
+        elif not g.paused and self.menu.open: self.menu.hide(); self.wait_release = True
+        g.far_spawns = self.set["spawns"] == SPAWNS[1] and self.set["view"] == FIRST
+        g.long_arms = self.set["view"] == FIRST and self.set["big_punch"]
+        g.backtrack = self.set["backtracking"]
+        self.view.fancy = self.set["lighting"] == "HIGH"
+        yaw = heading(self.head) - self.body.yaw             # where you look, in the game's street
+        self.held, self.moving = set(), False
+        here = ctx.session_state == xr.SessionState.FOCUSED  # not while the headset's own menu is open: the street stands still
+        if here: self.controls(yaw, when)
+        else:
+            for fist in self.fists: fist.pose = None
+        self.shade += ((.96 if self.moving and self.set["vignette"] and self.set["view"] == FIRST and g.playing else 0) - self.shade) * min(1, self.dt * 9)
+        self.blink = max(0.0, self.blink - self.dt * 6)
+        if here: self.owed = min(self.owed + (now - self.then) * FPS, 4)
+        self.then = now
+        while here and self.owed >= 1:
+            g.step(self.held); self.view.update(self.set["view"] == THEATRE or g.calling); self.menu.watch(g, self.view); self.owed -= 1
+            self.cam_was, self.cam_now = self.cam_now, g.cam
+            if abs(self.cam_was[0] - self.cam_now[0]) + abs(self.cam_was[1] - self.cam_now[1]) > 40: self.cam_was = self.cam_now
+            if g.hits: buzz(ctx, self.acts["buzz_" + "lr"[self.last_fist]], .9, 60)
+            if g.hurt:
+                for h in "lr": buzz(ctx, self.acts["buzz_" + h], .5, 140)
+
+    def controls(self, yaw, when):
+        g, ctx, acts, s = self.g, self.ctx, self.acts, self.set
+        if not self.spaces:
+            self.spaces = {n: xr.create_action_space(ctx.session, xr.ActionSpaceCreateInfo(action=acts[n]))
+                           for n in ("grip_l", "grip_r", "aim_l", "aim_r")}
+        active = xr.ActiveActionSet(ctx.default_action_set, xr.NULL_PATH)
+        xr.sync_actions(ctx.session, xr.ActionsSyncInfo(count_active_action_sets=1, active_action_sets=ctypes.pointer(active)))
+        info = lambda n: xr.ActionStateGetInfo(action=acts[n])
+        stick = lambda n: (lambda q: (q.x, q.y))(xr.get_action_state_vector2f(ctx.session, info(n)).current_state)
+        button = lambda n: bool(xr.get_action_state_boolean(ctx.session, info(n)).current_state)
+        trigger = lambda n: xr.get_action_state_float(ctx.session, info(n)).current_state > .6
+        hands = []
+        for h in "lr":
+            grip, aim = self.locate(self.spaces["grip_" + h], when), self.locate(self.spaces["aim_" + h], when)
+            if grip is not None and aim is not None: aim[:3, 3] = grip[:3, 3]; grip = aim
+            hands.append(grip)
+        p = self.pad()                                       # an Xbox controller counts as well
+        self.act(yaw, when, pad.louder(stick("move"), p["move"]), pad.louder(stick("turn"), p["turn"]),
+                 {n: button(n) or p[n] for n in ("jump", "special", "start", "view", "recentre")},
+                 (trigger("punch_l") or p["punch_l"], trigger("punch_r") or p["punch_r"]), hands)
+
+    def act(self, yaw, when, move, turn, down, squeeze, hands):
+        """Turn the state of both controllers into what happens."""
+        g, s, menu = self.g, self.set, self.menu
+        hit = [self.pressed("trigger" + h, q) for h, q in zip("lr", squeeze)]
+        tap = {n: self.pressed(n, v) for n, v in down.items()}
+        self.by_hand = s["input"] == INPUTS[0]
+        if not self.by_hand: hands = [None, None]            # playing with a controller: no hands, buttons only
+        for i in (0, 1): self.fists[i].pose = hands[i]
+        if tap["recentre"]: self.body.recentre(self.head, g.face if g.playing else 1); self.panel = None
+        if tap["view"] and g.playing: s["view"] = (s["view"] + 1) % 3; save_settings(s)
+        if menu.open: self.use_menu(move, turn, tap, any(hit)); return
+        if self.wait_release:                                # a button that closed the menu must not also jump
+            if any(down.values()) or any(squeeze): return
+            self.wait_release = False
+        for name, b in (("jump", JUMP), ("special", SPECIAL), ("start", START)):
+            if down[name]: self.held.add(b)
+        first = g.playing and s["view"] == FIRST
+        # ---- turning
+        tx, ty = turn                                        # push right, look right
+        if s["invert_turn"]: tx = -tx
+        if g.playing and s["view"] != THEATRE:
+            spin = self.body.turn if first else self.body.orbit
+            if s["smooth_turn"]:
+                if abs(tx) > DEAD and abs(tx) > abs(ty) * .6:
+                    push = (abs(tx) - DEAD) / (1 - DEAD)
+                    spin(math.copysign(push * math.radians(30 * s["turn_speed"]) * self.dt, tx), self.head); self.moving = True
+            elif self.pressed("side", abs(tx) > .7 and ty > -.8): spin(math.copysign(TURN, tx), self.head)
+            if first and self.pressed("back", ty < -.85 and abs(tx) < .4): self.body.turn(math.pi, self.head)
+        # ---- walking, or pointing at a spot to jump to
+        mx, my = move
+        if first:
+            look_side(g, yaw)
+            if s["teleport"]: self.point(math.hypot(mx, my), hands[0] if self.by_hand else self.head)
+            else:
+                steps = walk(mx, my, yaw); self.held |= steps; self.moving |= bool(steps); self.aim = None
+        else:
+            self.aim = None
+            for on, b in ((my > .45, UP), (my < -.45, DOWN), (mx < -.45, LEFT), (mx > .45, RIGHT)):
+                if on: self.held.add(b)
+            g.want_face = 1 if RIGHT in self.held else -1 if LEFT in self.held else g.face
+        # ---- fists
+        for i in (0, 1):
+            if hands[i] is not None: hit[i] |= self.fists[i].seen(when / 1e9, hands[i], self.head, s["big_punch"] or not first) and g.playing
+            if hit[i]:
+                if g.playing: self.last_fist = i; g.punch(self.held)
+                else: g.queue.extend([{START}] * 4 + [set()] * 4)
+
+    def use_menu(self, move, turn, tap, trigger):
+        m = self.menu
+        x, y = max((move, turn), key=lambda q: abs(q[0]) + abs(q[1]))
+        if self.pressed("menu_y", abs(y) > .6): m.move(-1 if y > 0 else 1)
+        leave = None
+        if self.pressed("menu_x", abs(x) > .6 and abs(y) < .5): m.change(1 if x > 0 else -1)
+        if tap["jump"] or trigger: leave = m.change(1, pressed=True)
+        elif tap["special"]: leave = m.back()
+        if tap["start"]: leave = "resume"
+        if leave:
+            def quit_now(): self.leaving = True
+            act_on(leave, self.g, quit_now, self.menu); self.wait_release = True
+
+    def point(self, push, hand):
+        """Teleport: hold the left stick to aim with the left hand, let go to jump there."""
+        g, lv = self.g, self.view.level
+        if push > .6 and hand is not None and g.player and lv:
+            px, up, pz = g.player.pos; pz *= R.ZS
+            inv = np.linalg.inv(self.body.to_room(px, up, pz))
+            p = (inv @ hand[:, 3])[:3]; v = -(inv @ hand[:, 2])[:3]; v = v / np.linalg.norm(v) * 330.0
+            path = [p.copy()]
+            for _ in range(60):                              # throw a ball and see where it lands
+                p = p + v * .03; v = v + np.array((0, -560.0, 0)) * .03; path.append(p.copy())
+                if p[1] <= 1: break
+            x = max(g.cam[0] + 16, min(g.cam[0] + g.width - 24, p[0]))
+            low, high = lv["reach"]
+            self.aim = (path, x, max(low, min(high, p[2] / R.ZS)))
+        elif push < .35 and self.aim:
+            _, x, y = self.aim; self.aim = None
+            if g.teleport(x, y): self.blink = 1.0
+
+    # ------------ drawing, once per eye
+    def draw(self, eye):
+        g, view, s = self.g, self.view, self.set
+        cam = pose_matrix(eye.pose); f, n = eye.fov, .05
+        lens = R.frustum(n * math.tan(f.angle_left), n * math.tan(f.angle_right),
+                         n * math.tan(f.angle_down), n * math.tan(f.angle_up), n, 130)
+        see = lens @ rigid_inverse(cam)
+        if not g.playing or not g.player:
+            room = self.body.ahead() @ R.scale(1 / PX); view.clear((4, 5, 16)); view.lobby(see @ room, (np.linalg.inv(room) @ cam[:, 3])[:3])
+            return
+        t = min(1.0, self.owed)
+        if s["view"] == THEATRE: self.draw_theatre(see, cam, t)
+        else: self.draw_world(see, cam, t)
+        for i, fist in enumerate(self.fists):
+            if fist.pose is not None and not (g.playing and g.demo): view.hand(i, see @ fist.pose @ R.scale(HAND / PX))
+        if s["map"] == "WRIST" and self.fists[0].pose is not None:       # worn like a watch, top of the left arm
+            watch = see @ self.fists[0].pose @ R.scale(HAND / PX) @ R.translate(0, 1.75, 6.9) @ R.turn_x(-math.pi / 2)
+            strap = []; R.box(strap, -2.0, 2.0, -1.4, 1.4, -.30, -.05, (.05, .05, .07)); R.box(strap, -1.65, 1.65, -.9, .9, -3.4, -.3, (.10, .10, .13))
+            view.draw_flat(watch, strap); view.radar(watch, 3.3, self.map_yaw(), on_top=False)
+        if self.shade > .02: view.vignette(lens, self.shade)
+        if self.blink > .02: view.vignette(lens, min(1.0, self.blink), True)
+        if self.menu.open: view.menu(see @ self.menu_at @ R.scale(1.25 / 310), self.menu)
+
+    def draw_world(self, see, cam, t):
+        g, view = self.g, self.view; view.clear()
+        first = self.set["view"] == FIRST and not g.demo; p = g.player
+        x, up, z = (a + (b - a) * t for a, b in zip(p.prev, p.pos)); z *= R.ZS
+        if first: room = self.body.to_room(x, 0 if g.dropping else up, z)
+        else: far = self.set["zoom"] / 80; room = (self.body.ahead() @ R.translate(0, -1.3 * far, -3.3 * far) @ R.scale(1 / PX) @ R.translate(-x, -R.EYE, -z))
+        eye_at = (np.linalg.inv(room) @ cam[:, 3])[:3]
+        view.scene(see @ room, eye_at, t, not first)
+        if self.set["pickups"]: view.pickup(see @ room)
+        if self.aim and first: self.draw_aim(see @ room)
+        # the health bars drift along to stay in front of you
+        want = heading(self.head)
+        if self.panel is None: self.panel = want
+        gap = (want - self.panel + math.pi) % (2 * math.pi) - math.pi
+        if abs(gap) > .45: self.panel += (abs(gap) - .45) * math.copysign(.12, gap)
+        panel = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(-.52, .74, -2.0) @ R.scale(1.7 / g.width)
+        view.hud(panel)
+        if g.calling and g.cam[0] < g.where - 24:            # the original cuts to the police car: show it on a screen in front of you
+            view.screen(see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(0, -.05, -2.2) @ R.scale(1.15))
+        up = self.set["map"] == "HEALTH BAR" or self.set["map"] == "WRIST" and not self.by_hand
+        if self.set["pickups"]: view.item(panel @ R.translate(106 if up else 36, -74, 0), 20)
+        if up: view.radar(panel @ R.translate(48, -84, 0), 34, self.map_yaw())
+
+    def map_yaw(self):
+        """Up on the map: where you look in first person, up the screen in the other views."""
+        return heading(self.head) - self.body.yaw if self.set["view"] == FIRST and not self.g.demo else math.pi / 2
+
+    def draw_aim(self, mvp):
+        path, x, y = self.aim; rows, z = [], y * R.ZS
+        for a, b in zip(path[::2], path[1::2]):
+            rows += [(a[0] - .6, a[1], a[2], .3, 1, 1, .9), (a[0] + .6, a[1], a[2], .3, 1, 1, .9), (b[0] + .6, b[1], b[2], .3, 1, 1, .9), (b[0] - .6, b[1], b[2], .3, 1, 1, .9)]
+        for k in range(24):
+            p, q = k * math.pi / 12, (k + 1) * math.pi / 12
+            at = lambda r, u, a: (x + math.cos(u) * r, 1.0, z + math.sin(u) * r, 1, .42, 1, a)
+            rows += [at(15, p, .95), at(15, q, .95), at(11, q, .95), at(11, p, .95), at(11, p, .35), at(11, q, .35), at(0, q, .1), at(0, p, .1)]
+        self.view.draw_flat(mvp, rows, True)
+
+    def draw_theatre(self, see, cam, t):
+        """The original game on a big screen, and a living model of the street on a table below."""
+        g, view, how = self.g, self.view, self.set["passthrough"]
+        if how == "COLOUR KEY": view.clear(KEY)
+        elif self.sees_room(): view.clear((0, 0, 0), 0)
+        ahead = self.body.ahead()
+        if how != "COLOUR KEY" and not self.sees_room():     # out on the roof, with the city at night all round
+            room = ahead @ R.scale(1 / PX); view.clear((4, 5, 16)); view.lobby(see @ room, (np.linalg.inv(room) @ cam[:, 3])[:3], False)
+            rows = []
+            for box, col in ((( -.42, .42, -.655, -.625, -.98, -.60), (.13, .10, .09)), *(((a - .025, a + .025, -1.58, -.655, b - .025, b + .025), (.07, .07, .09)) for a in (-.36, .36) for b in (-.93, -.65))): R.box(rows, *box, col)
+            view.draw_flat(see @ ahead, rows)
+        screen = see @ ahead @ R.translate(0, .52, -2.7) @ R.scale(1.75)
+        b = .5 * 1.36 + .02
+        view.draw_flat(screen, [(-b, .52, -.01, .01, .01, .02, 1), (b, .52, -.01, .01, .01, .02, 1), (b, -.52, -.01, .01, .01, .02, 1), (-b, -.52, -.01, .01, .01, .02, 1)])
+        view.screen(screen)
+        cx, cy = (a + (b - a) * t for a, b in zip(self.cam_was, self.cam_now))
+        lv = view.level; mid = cx + g.width / 2
+        front = max(min(R.line_at(lv["front"], mid) - 4, cy + 232), cy + 231) * R.ZS      # as far as you can walk, or you would be cut off with the edge
+        back = min(R.line_at(lv["wall"], q) for q in (cx, mid, cx + g.width)) * R.ZS - 46
+        lo, hi = (cx, -8.0, back), (cx + g.width, 126.0, front)
+        room = ahead @ R.translate(0, -.60, -.66) @ R.scale(1 / TABLE) @ R.translate(-mid, 0, -front)
+        view.tabletop(see @ room, (np.linalg.inv(room) @ cam[:, 3])[:3], t, lo, hi)
+        if self.set["pickups"]: view.pickup(see @ room); view.item(screen @ R.translate(-b - .13, .40, 0) @ R.scale(.01), 11)

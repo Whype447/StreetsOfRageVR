@@ -1,0 +1,21 @@
+# the game must never be uploaded, whatever it is called
+*.md
+!README.md
+!THIRD_PARTY_NOTICES.md
+*.bin
+*.gen
+*.smd
+*.zip
+*.7z
+*.tar.gz
+# a player's own files
+saves/
+settings.json
+continue.sav
+log.txt
+# built things
+__pycache__/
+*.pyc
+*.dll
+*.so
+*.exe
