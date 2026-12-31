@@ -1,0 +1,14 @@
+What this package is made of. All of it is free; none of it may be sold.
+No Sega game, art or sound is included. Streets of Rage belongs to Sega, who have nothing to do with this fan-made mod.
+
+Genesis Plus GX   the emulator core, unmodified, built from https://github.com/libretro/Genesis-Plus-GX
+                  at commit 5d0164bc3f6795c84bc1f0035554743d14604acc. Not for sale or commercial use.
+                  Licence: "Genesis Plus GX.txt" (parts of it are LGPL 2.1; the full source is at that address)
+Python 3.13       https://www.python.org           PSF licence   (app/python)
+NumPy             https://numpy.org                BSD
+pygame-ce         https://github.com/pygame-community/pygame-ce   LGPL 2.1 (unmodified; source at that address)
+PyOpenGL          https://github.com/mcfletch/pyopengl            BSD
+glfw / pyGLFW     https://github.com/FlorianRhiem/pyGLFW          MIT, zlib
+pyopenxr          https://github.com/cmbruns/pyopenxr             Apache 2.0  (changed: one file, xr/api_layer/raw_functions.py;
+                  its developer tools are left out)
+Their licence texts are in their folders in app/python, under site-packages.
