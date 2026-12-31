@@ -23,6 +23,32 @@ KEY = (255, 0, 255)       # COLOUR KEY passthrough: set the same colour in Virtu
 TABLE = 430.0             # game pixels per metre on the tabletop
 FRAME_EXT = "XR_VALVE_frame_controller_interaction"
 EGL_EXT = "XR_MNDX_egl_enable"                 # Linux only: the other way of handing over pictures (see Window)
+WAY = os.environ.get("SOR_WAY", "glx")         # Linux only, chosen by start.py: glx, egl, or wayland (egl on a Wayland window)
+
+
+class NoHeadset(SystemExit):
+    """Trying another way of handing over pictures would not help."""
+
+
+class NoSession(Exception):
+    """The VR software took our pictures' details but gave no working connection."""
+
+
+def create_session(instance, create_info=None):
+    """The library's own, but it says what came back, and doesn't carry on with an empty connection."""
+    made = xr.Session(); made.instance, made._create_info = instance, create_info
+    got = xr.raw_functions.xrCreateSession(instance, create_info, ctypes.byref(made))
+    there = bool(ctypes.cast(made, ctypes.c_void_p).value)
+    print("Session:", got, "| connection given:", there)
+    bad = xr.check_result(xr.Result(got))
+    if bad.is_exception(): raise bad
+    if not there: raise NoSession(f"The VR software answered {got} without a connection")
+    return made
+xr.create_session = create_session
+
+
+def on_connected(): """Set by start.py: the headset accepted us."""
+def on_drawn(): """Set by start.py: the first picture went to the headset."""
 
 V, F, BOOL, POSE, BUZZ = (xr.ActionType.VECTOR2F_INPUT, xr.ActionType.FLOAT_INPUT, xr.ActionType.BOOLEAN_INPUT,
                           xr.ActionType.POSE_INPUT, xr.ActionType.VIBRATION_OUTPUT)
@@ -64,10 +90,13 @@ class Window:
         if not glfw.init(): raise SystemExit("Could not open a window")
         glfw.default_window_hints()
         if egl: glfw.window_hint(glfw.CONTEXT_CREATION_API, glfw.EGL_CONTEXT_API)
+        print("Window library:", glfw.get_version_string().decode(), "|", getattr(glfw._glfw, "_name", ""))
         self.w = glfw.create_window(960, 720, "Streets of Rage VR (close this window to quit)", None, None)
         if not self.w: raise SystemExit("Could not create an OpenGL window")
         self.make_current(); glfw.swap_interval(0)
         self.egl = egl_details() if egl else None
+        text = lambda n: (glGetString(n) or b"?").decode(errors="replace")
+        print("Graphics:", text(GL_VENDOR), "|", text(GL_RENDERER), "|", text(GL_VERSION), "|", WAY if os.name != "nt" else "wgl")
         if ICON: glfw.set_window_icon(self.w, len(ICON), ICON)
     def make_current(self): glfw.make_context_current(self.w)
     def done_current(self): glfw.make_context_current(None)
@@ -97,10 +126,32 @@ class EGLBinding:
         self.pointer = ctypes.cast(ctypes.pointer(self.graphics_binding), ctypes.c_void_p)
 
 
+class GLXBinding:
+    """With every detail filled in: the library leaves two out, and SteamVR on Linux may want them."""
+    def __init__(self, window):
+        from OpenGL import GLX
+        window.make_current(); gl = ctypes.CDLL("libGL.so.1"); P, I = ctypes.c_void_p, ctypes.c_int
+        gl.glXGetCurrentDisplay.restype = gl.glXGetCurrentContext.restype = gl.glXChooseFBConfig.restype = P
+        gl.glXGetCurrentDrawable.restype = ctypes.c_ulong
+        gl.glXGetFBConfigAttrib.argtypes = gl.glXQueryContext.argtypes = [P, P, I, ctypes.POINTER(I)]
+        gl.glXChooseFBConfig.argtypes = [P, I, ctypes.POINTER(I), ctypes.POINTER(I)]
+        show, ctx, number, screen, visual, count = P(gl.glXGetCurrentDisplay()), P(gl.glXGetCurrentContext()), I(), I(), I(), I()
+        CONFIG_ID, SCREEN, VISUAL_ID = 0x8013, 0x800C, 0x800B
+        gl.glXQueryContext(show, ctx, CONFIG_ID, ctypes.byref(number)); gl.glXQueryContext(show, ctx, SCREEN, ctypes.byref(screen))
+        found = gl.glXChooseFBConfig(show, screen, (I * 3)(CONFIG_ID, number.value, 0), ctypes.byref(count))
+        b = self.graphics_binding = xr.GraphicsBindingOpenGLXlibKHR(); kinds = dict(b._fields_)
+        b.x_display = ctypes.cast(show, kinds["x_display"]); b.glx_context = ctypes.cast(ctx, kinds["glx_context"]); b.glx_drawable = gl.glXGetCurrentDrawable()
+        if found and count.value:
+            config = ctypes.cast(found, ctypes.POINTER(P))[0]; gl.glXGetFBConfigAttrib(show, config, VISUAL_ID, ctypes.byref(visual))
+            b.glx_fbconfig, b.visualid = ctypes.cast(config, kinds["glx_fbconfig"]), visual.value
+        print("GLX: config", number.value, "visual", visual.value, "found", count.value)
+        self.pointer = ctypes.cast(ctypes.pointer(b), ctypes.c_void_p)
+
+
 def bind_graphics(window):
     """Our own choice: the library's tries EGL first, and newer PyOpenGL versions stop there on Windows."""
     if window.egl: return EGLBinding(window)
-    return (xgl.WGLGraphicsBinding if os.name == "nt" else xgl.GLXGraphicsBinding)(window)
+    return (xgl.WGLGraphicsBinding if os.name == "nt" else GLXBinding)(window)
 xgl.create_graphics_binding = bind_graphics
 
 
@@ -214,7 +265,13 @@ class Headset(ContextObject):
         self.exit_render_loop, self.request_restart = stop, again
 
     def __enter__(self):
-        try: return super().__enter__()
+        try:
+            made = super().__enter__()
+            try:
+                about = xr.get_instance_properties(self.instance)
+                print("VR software:", about.runtime_name.decode() if isinstance(about.runtime_name, bytes) else about.runtime_name, xr.Version(about.runtime_version), "| pictures:", [(c.width, c.height) for c in self.swapchains], "format", FORMAT[0])
+            except Exception as e: print("VR software: no details,", type(e).__name__)
+            return made
         except BaseException: self.__exit__(None, None, None); raise
 
     def __exit__(self, *_):
@@ -246,11 +303,13 @@ def connect(game, keep):
     try: names = {(p.extension_name.decode() if isinstance(p.extension_name, bytes) else str(p.extension_name))
                   for p in xr.enumerate_instance_extension_properties()}
     except xr.exception.XrException as e:
-        raise SystemExit(f"No VR software found ({type(e).__name__}). Start SteamVR, Virtual Desktop or Meta Horizon Link first.")
+        raise NoHeadset(f"No VR software found ({type(e).__name__}). Start SteamVR, Virtual Desktop or Meta Horizon Link first.")
     if xr.KHR_OPENGL_ENABLE_EXTENSION_NAME not in names:
-        raise SystemExit("The VR software that is active on this computer cannot show this kind of game (OpenGL). "
+        raise NoHeadset("The VR software that is active on this computer cannot show this kind of game (OpenGL). "
                          "In SteamVR, open Settings > OpenXR and choose SteamVR as the OpenXR runtime.")
-    egl = os.name != "nt" and os.environ.get("SOR_EGL") == "1" and EGL_EXT in names
+    if "told names" not in keep: keep["told names"] = True; print("VR software offers:", " ".join(sorted(n for n in names if any(k in n for k in ("opengl", "vulkan", "egl", "interaction", "controller")))))
+    egl = os.name != "nt" and WAY != "glx"
+    if egl and EGL_EXT not in names: raise SystemExit("The VR software doesn't take pictures this way (EGL).")
     ext = [xr.KHR_OPENGL_ENABLE_EXTENSION_NAME] + [EGL_EXT] * egl + sorted({e for e, _ in PROFILES.values() if e in names})
     for version in (xr.Version(1, 0, 34), None):        # older runtimes only accept 1.0
         app = xr.ApplicationInfo(application_name="SoR1 VR", engine_name="SoR1 VR")
@@ -264,7 +323,7 @@ def connect(game, keep):
                     reference_space_type=xr.ReferenceSpaceType.LOCAL)), names, keep)
         except xr.exception.ApiVersionUnsupportedError: continue
         except (xr.exception.FormFactorUnavailableError, xr.exception.FormFactorUnsupportedError):
-            raise SystemExit("The headset is not connected. Put it on, check that SteamVR, Virtual Desktop or Horizon Link sees it, and try again.")
+            raise NoHeadset("The headset is not connected. Put it on, check that SteamVR, Virtual Desktop or Horizon Link sees it, and try again.")
         except (xr.exception.RuntimeUnavailableError, xr.exception.RuntimeFailureError) as e:
             raise SystemExit(f"The VR runtime did not start ({type(e).__name__}). Start SteamVR, Virtual Desktop or Meta Horizon Link first.")
 
@@ -291,7 +350,7 @@ def show(game, context, names, keep):
         print("Passthrough:", "available" if can else "by colour key only")
         play = Play(game, view, ctx, acts, can)
         if "debug" in keep: play.menu.debug.update(keep["debug"])      # back after a break: the same cheats
-        keep["debug"] = play.menu.debug
+        keep["debug"] = play.menu.debug; on_connected(); drawn = False
         for frame in ctx.frame_loop():
             for _ in range(8):                               # what the runtime left behind isn't our error
                 if glGetError() == GL_NO_ERROR: break
@@ -312,6 +371,7 @@ def show(game, context, names, keep):
             if ctx.render_layers and see_room:
                 ctx.render_layers[-1]._obj.layer_flags = xr.CompositionLayerFlags.BLEND_TEXTURE_SOURCE_ALPHA_BIT
             play.count += 1
+            if ctx.render_layers and not drawn: drawn = True; print("First picture sent to the headset"); on_drawn()
     return asked or context.closed
 
 

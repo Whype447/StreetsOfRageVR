@@ -1,6 +1,7 @@
 """Starts Streets of Rage VR for people who just double-click it: finds the game file (or asks for it),
 keeps the saves beside the program, and shows problems in a window instead of a console.
-  --flat   play on the normal screen          --shortcut   (Linux) add it to the applications menu"""
+  --flat   play on the normal screen          --shortcut   (Linux) add it to the applications menu
+  --steam  (Linux) add it to the Steam library"""
 import os, shutil, subprocess, sys, time, traceback, zipfile
 
 APP = os.path.dirname(os.path.abspath(__file__))
@@ -92,11 +93,16 @@ def find_game():
             path = keep
         return path, ""
     why, tried = "", [a for a in sys.argv[1:] if not a.startswith("-") and os.path.isfile(a)]
-    for folder in dict.fromkeys((TOP, APP, home())): tried += [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith(KINDS)]
+    places = [TOP, APP, home()]
+    for folder in dict.fromkeys(places): tried += [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith(KINDS)]
     for path in tried:
         good, wrong = usable(path)
         if good: return good
         print("Not usable:", os.path.basename(path), wrong); why = why or f"{os.path.basename(path)}: {wrong}"
+    found = None if WINDOWS else nearby()                    # so nobody has to look for it from inside a headset
+    if found:
+        try: shutil.copyfile(found, keep); print("Game file found in", os.path.dirname(found)); return keep
+        except OSError: return found
     while True:
         text = ("Your Streets of Rage game file is needed. It does not come with this mod.\n\n" + (why + "\n\n" if why else "") +
                 "Use the Mega Drive version called 'World (Rev A)', a .md, .bin or .gen file.\nPut it in this folder, or choose it now:\n" + TOP)
@@ -109,6 +115,21 @@ def find_game():
                 try: shutil.copyfile(good, keep); good = keep              # so it is found by itself next time
                 except OSError: pass
             return good
+
+
+def nearby():
+    """The game file in the places where a download ends up. Only files of exactly the right size are opened."""
+    import game
+    user = os.path.expanduser("~"); one = os.environ.get("SOR_ONE_FILE", "")
+    places = [os.path.dirname(one)] * bool(one) + [os.path.join(user, d) for d in ("Downloads", "Desktop", "Documents", "")]
+    for folder in dict.fromkeys(places):
+        for deep, (where, inside, files) in enumerate(os.walk(folder)):
+            inside[:] = [] if folder == user or where != folder or deep > 200 else [d for d in inside if not d.startswith(".")]
+            for f in sorted(files):
+                path = os.path.join(where, f)
+                try:
+                    if f.lower().endswith(KINDS[:3]) and os.path.getsize(path) == game.ROM_SIZE and not check(contents(path)): return path
+                except OSError: pass
 
 
 def icons():
@@ -153,7 +174,109 @@ def shortcut():
     with open(path, "w") as f:
         f.write(f'[Desktop Entry]\nType=Application\nName={NAME}\nExec="{run}"\nIcon={os.path.join(APP, "icon", "256.png")}\nPath={TOP}\nCategories=Game;\nTerminal=false\n'
                 f'Actions=flat;\n\n[Desktop Action flat]\nName=Play on the normal screen\nExec="{run}" --flat\n')
-    os.chmod(path, 0o755); ask(f"{NAME} is in your applications menu now.\n\nIf you move this folder, do this again.")
+    os.chmod(path, 0o755); return path
+
+
+def to_steam():
+    """Linux: into the Steam library, and says how that went."""
+    import steam
+    entry = shortcut(); how = steam.add(NAME, os.path.join(TOP, "streets-of-rage-vr.sh"), TOP, os.path.join(APP, "icon", "256.png"), entry); print("Steam library:", how or "not possible from here")
+    if how in ("there", "added"): text = f"{NAME} is in your Steam library, under Non-Steam.\n\nFrom now on you can start it there, inside the headset."
+    elif how == "asked": text = f"Steam was asked to add {NAME}. Look in your library, under Non-Steam.\n\nNot there? Open the applications menu, right-click {NAME} and choose Add to Steam."
+    else: text = f"This couldn't be done automatically.\n\nOpen the applications menu, right-click {NAME} and choose Add to Steam."
+    ask(text)
+
+
+def offer_steam():
+    """Once, the first time it is started outside Steam."""
+    told = os.path.join(home(), "steam-asked")
+    if os.path.exists(told) or os.environ.get("SteamGameId") or os.environ.get("SteamClientLaunch"): return
+    import steam
+    if not steam.folder(): return
+    with open(told, "w") as f: f.write("The question about the Steam library has been asked. Delete this file to be asked again.\n")
+    if ask(f"Add {NAME} to your Steam library?\n\nThen you can start it inside the headset, without the desktop.", ("Add to Steam", "Not now")) == 0: to_steam()
+
+
+WAYS = ("glx", "egl", "wayland")                             # ways to hand the pictures to the VR software. The first two are how other games do it on a Steam Frame
+
+
+def environment(way):
+    """What the child needs to use one way. Set before Python starts, as the libraries read it when they load."""
+    import importlib.util
+    env = dict(os.environ, SOR_WAY=way, PYOPENGL_PLATFORM="glx" if way == "glx" else "egl")
+    env["PYGLFW_LIBRARY"] = os.path.join(os.path.dirname(importlib.util.find_spec("glfw").origin), "wayland" if way == "wayland" else "x11", "libglfw.so")      # ours: otherwise a newer one on the system is used, which may pick Wayland
+    kept = [p for p in env.get("LD_PRELOAD", "").replace(":", " ").split() if "gameoverlayrenderer" not in p]      # Steam's overlay belongs to flat games
+    env.pop("LD_PRELOAD", None)
+    if kept: env["LD_PRELOAD"] = ":".join(kept)
+    if os.uname().machine == "aarch64": env.setdefault("TU_DEBUG", "sysmem")      # another game's graphics driver hung on the Frame without this
+    return env
+
+
+def about_system():
+    """For the log: what is needed to understand a failure on a machine we don't have."""
+    for path in ("/etc/os-release",):
+        try:
+            with open(path) as f: print("System:", " ".join(l.strip() for l in f if l.startswith(("PRETTY_NAME", "BUILD_ID", "VARIANT_ID"))), os.uname().release, os.uname().machine)
+        except OSError: pass
+    print("Environment:", {k: os.environ[k] for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "GAMESCOPE_WAYLAND_DISPLAY", "SteamGameId", "LD_PRELOAD", "LD_LIBRARY_PATH", "XR_RUNTIME_JSON", "MESA_LOADER_DRIVER_OVERRIDE", "TU_DEBUG") if k in os.environ})
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    for path in dict.fromkeys(filter(None, (os.environ.get("XR_RUNTIME_JSON"), base + "/openxr/1/active_runtime.aarch64.json", base + "/openxr/1/active_runtime.json", "/etc/xdg/openxr/1/active_runtime.json", "/etc/openxr/1/active_runtime.json"))):
+        try:
+            with open(path) as f: print("VR software file:", path, "->", os.path.realpath(path), " ".join(f.read(600).split()))
+        except OSError: pass
+
+
+def headset(rom):
+    """Linux: play in a process of its own, and if the VR software refuses, again in the next way. Text when none worked."""
+    note, best = os.path.join(home(), "way.tmp"), os.path.join(home(), "way.txt"); why = ""
+    ways = [w for w in os.environ.get("SOR_WAY", "").split(",") if w in WAYS] or list(WAYS)
+    try:
+        with open(best) as f: ways.sort(key=lambda w, b=f.read().strip(): w != b)
+    except OSError: pass
+    about_system()
+    for way in ways:
+        if way == "wayland" and not os.environ.get("WAYLAND_DISPLAY"): continue
+        if os.path.exists(note): os.remove(note)
+        print(f"--- Trying: {way}", flush=True)
+        child = subprocess.Popen([sys.executable, "-I", "-X", "utf8", os.path.abspath(__file__), "--headset", rom], env=dict(environment(way), SOR_NOTE=note), cwd=TOP, stdout=sys.stdout, stderr=sys.stderr)
+        def said():
+            try:
+                with open(note, encoding="utf-8") as f: return f.read()
+            except OSError: return ""
+        began = time.time()
+        while child.poll() is None:
+            time.sleep(.25)
+            if time.time() - began > 90 and not said(): print("No answer for 90 seconds"); child.kill(); child.wait()
+        last = said(); print(f"--- {way}: ended with {child.returncode}, {last.splitlines()[0] if last else 'nothing reached'}", flush=True)
+        if last: os.remove(note)
+        if last.startswith("stop:"): return last[5:]
+        if last == "drawn" or last == "connected" and child.returncode == 0:
+            with open(best, "w") as f: f.write(way)
+            if child.returncode: ask(f"The game stopped unexpectedly.\n\nYour round is saved. The details are in:\n{os.path.join(home(), 'log.txt')}", bad=True)
+            return ""
+        why = why or last[5:] if last.startswith("fail:") else why or "The graphics driver or the VR software stopped the game."
+    return (why or "It did not start.") + f"\n\nThe details are in:\n{os.path.join(home(), 'log.txt')}"
+
+
+def one_way(rom):
+    """The child: plays, and leaves a note about how far it got."""
+    import faulthandler; faulthandler.enable()
+    def say(text):
+        with open(os.environ["SOR_NOTE"], "w", encoding="utf-8") as f: f.write(text)
+    try:
+        broken = os.environ.get("SOR_BREAK", "").split(",")      # for our own tests
+        if "crash-" + os.environ["SOR_WAY"] in broken: os.abort()
+        if os.environ["SOR_WAY"] in broken: raise RuntimeError("broken on purpose, for a test")
+        import vr
+        vr.on_connected, vr.on_drawn = lambda: say("connected"), lambda: say("drawn")
+        import game, menu
+        place = home(); game.SAVE, menu.FILE = os.path.join(place, "continue.sav"), os.path.join(place, "settings.json"); g = game.Game(rom)
+        try: vr.ICON[:] = [(p.get_width(), p.get_height(), pixels(p)) for p in icons()]; vr.run(g)
+        finally: g.close()
+    except SystemExit as e:
+        if e.code: say(("stop:" if type(e).__name__ == "NoHeadset" else "fail:") + str(e.code)); print(e.code); return 3
+    except Exception as e: traceback.print_exc(); say(f"fail:{type(e).__name__}: {e}") if not os.path.exists(os.environ["SOR_NOTE"]) else None; return 3
+    return 0
 
 
 def main():
@@ -161,22 +284,22 @@ def main():
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("StreetsOfRageVR")
     else:                                                    # the graphics must come through X, also on Wayland desktops
-        os.environ["PYGLFW_LIBRARY_VARIANT"] = "x11"
         if os.environ.get("DISPLAY"): os.environ.setdefault("SDL_VIDEODRIVER", "x11")
         for k in ("MESA_GL_VERSION_OVERRIDE", "MESA_GLSL_VERSION_OVERRIDE"): os.environ.pop(k, None)      # Steam sets these; they break the drawing
-        if os.uname().machine == "aarch64" and "SOR_EGL" not in os.environ: os.environ["SOR_EGL"] = "1"   # Steam Frame
-        os.environ["PYOPENGL_PLATFORM"] = "egl" if os.environ.get("SOR_EGL") == "1" and "--flat" not in sys.argv else "glx"
-    if "--shortcut" in sys.argv: return shortcut()
+        if "--headset" in sys.argv: return one_way(sys.argv[-1])
+        os.environ["PYOPENGL_PLATFORM"] = "glx"
+        if "--shortcut" in sys.argv: shortcut(); return ask(f"{NAME} is in your applications menu now.\n\nIf you move this folder, do this again.")
+        if "--steam" in sys.argv: return to_steam()
+        if "--flat" not in sys.argv: offer_steam()
     rom = find_game()
     if not rom: return
     if "--flat" in sys.argv: why = play(rom, True); return why and ask(why, bad=True)
     while True:
-        why = play(rom, False)
+        why = play(rom, False) if WINDOWS else headset(rom)
         if not why: return
         do = ask("The headset could not be started.\n\n" + why + "\n\nHeadset on and its PC software running? Then choose Try again.", ("Try again", "Play without headset", "Quit"))
         if do == 2: return
         if do == 1: return again("--flat", rom)
-        if not WINDOWS: return again(rom)                    # a clean start each time
 
 
 def again(*args):
@@ -186,10 +309,13 @@ def again(*args):
 if __name__ == "__main__":
     log = os.path.join(home(), "log.txt")
     try:
-        if not sys.stdout or not sys.stdout.isatty(): sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
+        if "--headset" in sys.argv: sys.stdout.reconfigure(line_buffering=True, encoding="utf-8", errors="replace")      # the parent's log
+        elif not sys.stdout or not sys.stdout.isatty():
+            if os.path.exists(log): os.replace(log, os.path.join(home(), "log-before.txt"))      # keeps the one from the last time
+            sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
     except OSError: pass
     print(NAME, time.strftime("%Y-%m-%d %H:%M"), sys.version.split()[0], sys.platform, sys.argv[1:])
-    try: main()
+    try: sys.exit(main() if "--headset" in sys.argv else main() and 0)
     except Exception:
         traceback.print_exc()
         ask(f"Something went wrong and the game had to stop.\n\n{traceback.format_exc().strip().splitlines()[-1][:300]}\n\nThe details are in:\n{log}", bad=True)

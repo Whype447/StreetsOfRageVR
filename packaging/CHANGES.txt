@@ -1,5 +1,11 @@
 WHAT CHANGED, BUILD BY BUILD
 
+0.8.1, TEST VERSION FOR THE STEAM FRAME WITHOUT A PC (same game inside)
+  Linux and Steam Frame: tries three ways to connect to the headset by itself, remembers
+  the one that works, and writes much more into saves/log.txt.
+  Steam Frame: one file instead of a folder. It finds the game file in Downloads and
+  offers to add itself to the Steam library, with the cover picture.
+
 0.8.0, FIRST PACKAGED VERSION (build 12 inside)
   Nothing to install any more: Python and the emulator core come in the folder.
   Starts from "Streets of Rage VR" with its own icon, asks for the game file when it

@@ -1,7 +1,7 @@
 """Makes the download packages. usage: build.py <mod source> <parts folder> <output folder> [windows|linux|frame ...]
 parts: dl/ (python + wheels), win/ and lin/<arch>/ (emulator core built from source), licences/"""
-import compileall, os, re, shutil, subprocess, sys, tarfile, zipfile, glob
-SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.8.0"
+import hashlib, compileall, os, re, shutil, subprocess, sys, tarfile, zipfile, glob
+SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.8.1"
 NOT_OURS = {"settings.json", "continue.sav"}
 DROP_STD = "test idlelib tkinter turtledemo ensurepip lib2to3 venv pydoc_data __phello__ turtle.py".split()
 
@@ -58,7 +58,7 @@ def windows():
     common(top, "windows_x86_64", PARTS + "/dl/win_amd64", top + "/app/python/Lib/site-packages", top + "/app/python/Lib", PARTS + "/win/genesis_plus_gx_libretro.dll")
     w = OUT + "/win/tmp"; os.makedirs(w)
     with open(w + "/r.rc", "w") as f:
-        f.write(f'''1 ICON "{ME}/icon.ico"\n1 VERSIONINFO FILEVERSION 0,8,0,0 PRODUCTVERSION 0,8,0,0 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
+        f.write(f'''1 ICON "{ME}/icon.ico"\n1 VERSIONINFO FILEVERSION 0,8,1,0 PRODUCTVERSION 0,8,1,0 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
 VALUE "FileDescription", "{NAME}" VALUE "ProductName", "{NAME}" VALUE "FileVersion", "{VERSION}" VALUE "OriginalFilename", "{NAME}.exe" END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END
 1 24 "{w}/m.xml"\n''')
     open(w + "/m.xml", "w").write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware></windowsSettings></application></assembly>')
@@ -83,7 +83,8 @@ def linux(arch, label):
     for p in glob.glob(py + "/bin/*"):
         if os.path.basename(p) not in ("python3", "python3.13"): os.remove(p)
     common(top, "linux_" + arch, f"{PARTS}/dl/manylinux2014_{arch}", std + "/site-packages", std, f"{PARTS}/lin/{arch}/genesis_plus_gx_libretro.so")
-    for name, arg in (("streets-of-rage-vr.sh", '"$@"'), ("add-to-applications-menu.sh", "--shortcut")):
+    shutil.copy(ME + "/steam.py", top + "/app"); shutil.copytree(ME + "/steam", top + "/app/steam-pictures")
+    for name, arg in (("streets-of-rage-vr.sh", '"$@"'), ("add-to-applications-menu.sh", "--shortcut"), ("add-to-steam.sh", "--steam")):
         with open(f"{top}/{name}", "w") as f: f.write(f'#!/bin/sh\n# Streets of Rage VR. Add --flat to play on the normal screen.\nhere=$(dirname "$(readlink -f "$0")")\nexec "$here/app/python/bin/python3" -I -X utf8 "$here/app/start.py" {arg}\n')
         os.chmod(f"{top}/{name}", 0o755)
     scan(top); out = f"{OUT}/Streets-of-Rage-VR-{VERSION}-{label}.tar.gz"
@@ -91,5 +92,27 @@ def linux(arch, label):
     with tarfile.open(out, "w:gz", compresslevel=9) as t: t.add(top, NAME, filter=clean)
     return out
 
-JOBS = dict(windows=windows, linux=lambda: linux("x86_64", "Linux"), frame=lambda: linux("aarch64", "Steam-Frame"))
-for job in sys.argv[4:] or JOBS: made = JOBS[job](); print(made, round(os.path.getsize(made) / 1e6, 1), "MB")
+def single(arch, label):
+    """The same package as one program: onefile.c, with the packed game behind it."""
+    pack = linux(arch, label); top = f"{OUT}/{arch}/{NAME}"
+    with open(pack, "rb") as f: ident = VERSION + "-" + hashlib.sha256(f.read()).hexdigest()[:16]
+    with open(top + "/app/packed", "w") as f: f.write(ident)
+    w = f"{OUT}/{arch}/tmp"; os.makedirs(w); inner = w + "/inner.tar.gz"
+    def clean(i): i.uid = i.gid = 0; i.uname = i.gname = ""; return i
+    with tarfile.open(inner, "w:gz", compresslevel=9) as t: t.add(top, NAME, filter=clean)
+    with open(ME + "/onefile.sh") as f: text = f.read().replace("@ID@", ident)
+    exe, size = w + "/program", 0
+    for _ in range(4):                                       # the script has to know how long the program in front of the game is
+        with open(w + "/onefile.h", "w") as f: f.write(",".join(str(b) for b in text.replace("@FROM@", str(size + 1)).encode()))
+        subprocess.run([f"{arch}-linux-gnu-gcc", "-Os", "-s", "-static", "-no-pie", "-I" + w, ME + "/onefile.c", "-o", exe], check=True)
+        if os.path.getsize(exe) == size: break
+        size = os.path.getsize(exe)
+    else: raise SystemExit("the program's size does not settle")
+    out = f"{OUT}/Streets-of-Rage-VR-{VERSION}-{label}"
+    with open(out, "wb") as f:
+        for p in (exe, inner):
+            with open(p, "rb") as g: shutil.copyfileobj(g, f)
+    os.chmod(out, 0o755); shutil.rmtree(w); os.remove(top + "/app/packed"); return out
+
+JOBS = dict(windows=windows, linux=lambda: linux("x86_64", "Linux"), frame=lambda: single("aarch64", "Steam-Frame"), linux1=lambda: single("x86_64", "Linux"))
+for job in sys.argv[4:] or ("windows", "linux", "frame"): made = JOBS[job](); print(made, round(os.path.getsize(made) / 1e6, 1), "MB")

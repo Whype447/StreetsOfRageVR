@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.0
+STREETS OF RAGE VR 0.8.1
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -18,24 +18,29 @@ WINDOWS
   Choose "More info", then "Run anyway". It only asks the first time.
 
 LINUX PC (64-bit, with SteamVR or Monado)
-  1  Extract Streets-of-Rage-VR-0.8.0-Linux.tar.gz.
+  1  Extract Streets-of-Rage-VR-0.8.1-Linux.tar.gz.
   2  Put your game file in the extracted folder.
   3  Start SteamVR, then double-click streets-of-rage-vr.sh and choose Execute/Run.
      In a terminal:   ./streets-of-rage-vr.sh          (add --flat for the normal screen)
   Want the icon in your applications menu? Run add-to-applications-menu.sh once.
+  In your Steam library? Run add-to-steam.sh once.
   Needs glibc 2.33 or newer (Ubuntu 22.04, Debian 12, Fedora 34, SteamOS 3 or later) and X11 or
   XWayland. "Choose file..." needs zenity or kdialog, which most desktops have.
 
-STEAM FRAME, WITHOUT A PC (experimental: not yet tried on a real one)
+STEAM FRAME, WITHOUT A PC (test version: 0.8.0 did not start on a real one)
   1  On the headset open the dashboard, choose + (Launch Program), then Desktop.
-  2  Get Streets-of-Rage-VR-0.8.0-Steam-Frame.tar.gz and your game file onto it, for example
-     with its web browser or a USB stick. Extract the .tar.gz in your home folder and put
-     the game file in the extracted folder.
-  3  Run add-to-applications-menu.sh once. In the applications menu, right-click
-     "Streets of Rage VR" and choose "Add to Steam".
-  4  Start it from the Non-Steam part of your library.
+  2  Get Streets-of-Rage-VR-0.8.1-Steam-Frame and your game file onto it, for example with
+     its web browser. Leave both in Downloads. There is nothing to unpack.
+  3  Double-click Streets-of-Rage-VR-0.8.1-Steam-Frame, then choose Execute and Continue.
+     It finds the game file by itself, and remembers it.
+  4  Choose "Add to Steam". From then on, start it from your Steam library, under
+     Non-Steam, without the desktop.
+  Everything is kept in .local/share/streets-of-rage-vr in your home folder: saves, a copy of
+  your game file, and add-to-steam.sh, which adds it to Steam again. After the first start
+  you can delete the download. A newer version's file updates it and keeps your saves.
   If it stutters, set Lighting to LOW in the pause menu. If it doesn't start, please send
-  saves/log.txt. Playing from a PC through Steam Link works with the Windows version.
+  saves/log.txt from that folder. Playing from a PC through Steam Link works with the Windows
+  version.
 
 QUEST, WITHOUT A PC
   Get Streets-of-Rage-VR-0.8.0-Quest.apk from the Releases page on GitHub. It runs
