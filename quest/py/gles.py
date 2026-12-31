@@ -52,7 +52,12 @@ def _data(d, kind=None):
 
 def glTexImage2D(target, level, inside, w, h, border, form, kind, data): p, keep = _data(data); glTexImage2D_(target, level, inside, w, h, border, form, kind, p)
 def glTexSubImage2D(target, level, x, y, w, h, form, kind, data): p, keep = _data(data); glTexSubImage2D_(target, level, x, y, w, h, form, kind, p)
-def glTexImage3D(target, level, inside, w, h, d, border, form, kind, data): p, keep = _data(data); glTexImage3D_(target, level, inside, w, h, d, border, form, kind, p)
+def glTexImage3D(target, level, inside, w, h, d, border, form, kind, data):
+    if kind == GL_FLOAT and inside in (GL_RGB16F, GL_RGBA16F):                # hand it over the way it is stored: not every driver converts it (Android's emulator leaves it black)
+        import numpy as np
+        kind, data = GL_HALF_FLOAT, np.clip(data, -65504, 65504).astype(np.float16)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+    p, keep = _data(data); glTexImage3D_(target, level, inside, w, h, d, border, form, kind, p)
 def glBufferData(target, size, data, use): p, keep = _data(data); glBufferData_(target, size, p, use)
 def glUniformMatrix4fv(at, n, flip, m): p, keep = _data(m); glUniformMatrix4fv_(at, n, flip, p)
 def glReadPixels(x, y, w, h, form, kind):

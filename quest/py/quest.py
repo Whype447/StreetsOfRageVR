@@ -158,7 +158,7 @@ class Headset(vr.Headset):
     """vr.py's connection, with one double picture for both eyes instead of two pictures."""
     names, attached, enough, room, part = set(), False, False, None, 1.0
     def __enter__(self):
-        try: return self.open()
+        try: self.open(); self.details(); return self
         except BaseException: self.__exit__(None, None, None); raise
 
     def open(self):
@@ -275,6 +275,8 @@ class Headset(vr.Headset):
     def lens(f, n=.05): return R.frustum(n * math.tan(f.angle_left), n * math.tan(f.angle_right), n * math.tan(f.angle_down), n * math.tan(f.angle_up), n, 130)
 
 
+vr.glFlush = lambda: None                                    # vr.py sends each picture off as soon as it is drawn; here that would save the depth to memory first, for nothing (view_loop does it, after saying that it may go)
+
 NOW = [None]                                                 # the connection in use
 _vignette = R.Renderer.vignette
 def vignette(self, lens, *a, **k):
@@ -379,7 +381,12 @@ def show(_, context, names, keep):
             path = wait_for_game(ctx)
             if path is None: return True
             say("Game file:", os.path.basename(path)); keep["game"] = G.Game(path)
-            # the picture with LOADING on it stays up while the first round is built
+            # the picture with LOADING on it stays up while the first round is built, and the hands: made halfway through a fight, they would be a hitch
+            import inspect, props
+            arm = inspect.signature(R.Renderer).parameters["arm"].default
+            for hero in range(len(R.HEROES)):
+                for side in (-1, 1): R.fist(side, arm, hero)
+                for thick in set(props.THICK.values()): R.gripping(arm, hero, thick)
         class Open:                                          # already inside: vr.show's own 'with' must not open it again
             def __enter__(s): return ctx
             def __exit__(s, *a): return False

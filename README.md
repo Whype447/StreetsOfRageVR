@@ -38,9 +38,9 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 - Progress saved at each new round, and a Cheats page you unlock by finishing the game on Normal or harder.
 - A flat screen mode for playing without a headset.
 
-One player only for now.
+One player only for now. What's new is in the [changelog](CHANGELOG.md).
 
-**Played on Quest 3**, with and without a PC, **and Steam Frame**, streaming from a Windows PC. Other headsets [should work](#headsets) but are untested.
+**Played on Quest 3 and Steam Frame**, with and without a PC. Other headsets [should work](#headsets) but are untested.
 
 ## Requirements
 
@@ -72,7 +72,7 @@ Get the file for your system from the [Releases page](https://github.com/Whype44
 
 ### Windows
 
-1. Download `Streets-of-Rage-VR-0.8.0-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
+1. Download `Streets-of-Rage-VR-0.8.1-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
 2. Put your game file in the extracted folder. If you skip this, the mod asks for the file and copies it there.
 3. Connect your headset (**Steam Frame: SteamVR, Quest 3: Virtual Desktop**, see [Headsets](#headsets)), then double-click **Streets of Rage VR**.
 
@@ -82,24 +82,22 @@ Windows may say **"Windows protected your PC"** the first time, because the mod 
 
 ### Linux PC
 
-1. Download `Streets-of-Rage-VR-0.8.0-Linux.tar.gz` and extract it.
+1. Download `Streets-of-Rage-VR-0.8.1-Linux.tar.gz` and extract it.
 2. Put your game file in the extracted folder.
 3. Start SteamVR, then run `streets-of-rage-vr.sh`. Add `--flat` to play without a headset.
 
-Run `add-to-applications-menu.sh` once if you want the mod, with its icon, in your applications menu.
+Run `add-to-applications-menu.sh` once if you want the mod in your applications menu, or `add-to-steam.sh` to have it in your Steam library.
 
 ### Steam Frame without a PC
 
-**Version 0.8.0 doesn't start on the Steam Frame itself. Version 0.8.1, coming soon, does.** Until then, play from a Windows PC over Steam Link with the Windows version, which works.
-
-The steps:
+**Runs on a real Steam Frame from version 0.8.1.** A slight flicker may remain.
 
 1. On the headset, open the dashboard, choose **+** (Launch Program), then **Desktop**.
-2. Copy `Streets-of-Rage-VR-0.8.0-Steam-Frame.tar.gz` and your game file onto the headset. Extract the download in your home folder and put the game file in the extracted folder.
-3. Run `add-to-applications-menu.sh` once. In the applications menu, right-click **Streets of Rage VR** and choose **Add to Steam**.
-4. Start it from the Non-Steam part of your library.
+2. Get `Streets-of-Rage-VR-0.8.1-Steam-Frame` and your game file onto it, for example with its web browser. Leave both in **Downloads**. There is nothing to extract.
+3. Double-click `Streets-of-Rage-VR-0.8.1-Steam-Frame`, then choose **Execute** and **Continue**. It finds your game file by itself.
+4. Choose **Add to Steam**. From then on, start it from the Non-Steam part of your Steam library.
 
-If it stutters, set **Lighting** to **LOW** in the pause menu.
+Saves, settings and `log.txt` are in `.local/share/streets-of-rage-vr/saves` in your home folder. If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
@@ -107,7 +105,7 @@ If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
 2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
-3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.0-Quest.apk`.
+3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.1-Quest.apk`.
 4. Copy your game file, unzipped, into the headset's **Download** folder.
 5. In the headset, open **Unknown sources** in your apps and start **Streets of Rage VR**. Press A and choose your game file. It only asks the first time.
 
@@ -115,19 +113,20 @@ If the file chooser doesn't open, copy the game file into `Android/data/fanmod.s
 
 ### Updating
 
-Extract the new version over the old one. Or copy the `saves` folder and your game file into the new folder. On Quest without a PC, install the new APK over the old one: removing the app also removes your saves.
+On Windows and Linux, extract the new version over the old one. Or copy the `saves` folder and your game file into the new folder. On Steam Frame without a PC, run the new file once. On Quest without a PC, install the new APK over the old one: removing the app also removes your saves.
 
 ## Headsets
 
 Start the PC software before the mod, and pick the right **OpenXR runtime**, the part of that software that connects the mod to your headset:
 
-- **Steam Frame: it must be SteamVR**, or the mod won't find the headset. In SteamVR, open **Settings > OpenXR** and choose **Set SteamVR as OpenXR runtime**.
+- **Steam Frame with a PC: it must be SteamVR**, or the mod won't find the headset. In SteamVR, open **Settings > OpenXR** and choose **Set SteamVR as OpenXR runtime**.
 - **Quest 3: tested with VDXR**, Virtual Desktop's own runtime. In the Virtual Desktop Streamer app on your PC, set **OpenXR Runtime** to **VDXR**.
 - **Where the table says SteamVR**, use the same setting as for Steam Frame.
 
 | Headset | How to connect | Status |
 |---|---|---|
 | Steam Frame | SteamVR, from a Windows PC | **Works** |
+| Steam Frame | without a PC | **Works**, maybe with a slight flicker |
 | Quest 3 | Virtual Desktop with VDXR, from a Windows PC | **Works** |
 | Quest 3 | without a PC, with the APK | **Works** |
 | Quest 2, 3S, Pro | without a PC, with the APK | Not tried yet |
@@ -142,7 +141,7 @@ Start the PC software before the mod, and pick the right **OpenXR runtime**, the
 
 **"Should work"** means that the headset's software supports what the mod uses, but nobody has tried it. Reports are welcome.
 
-The Linux version has only run with a simulated headset. The Steam Frame version that needs no PC runs on a real one from 0.8.1, not in 0.8.0.
+The Linux version has only run with a simulated headset.
 
 ## Controls
 
@@ -290,8 +289,6 @@ python3 quest/build.py mod /tmp/quest-parts /tmp/out my-key.jks
 ```
 
 On Windows, prefer the packages over starting the source by hand: the headset library `pyopenxr` 1.1.6501 needs a small change there, which the build makes.
-
-What changed in each build is in [CHANGES.txt](packaging/CHANGES.txt).
 
 ## Credits and licences
 

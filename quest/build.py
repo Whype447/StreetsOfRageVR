@@ -3,7 +3,7 @@ x86_64 is only for trying the app in an Android emulator. The game file must nev
 import compileall, glob, os, re, shutil, subprocess, sys, zipfile
 from py_compile import PycInvalidationMode as M
 SRC, PARTS, OUT, KEY = map(os.path.abspath, sys.argv[1:5]); ABI = sys.argv[5] if len(sys.argv) > 5 else "arm64-v8a"; ME = os.path.dirname(os.path.abspath(__file__))
-CODE, VERSION = 2, "0.8.0"
+CODE, VERSION = 3, "0.8.1"
 SDK = PARTS + "/sdk/usr/local/android-sdk"; TOOLS, JAR = SDK + "/build-tools/33.0.0", SDK + "/platforms/android-33/android.jar"; CLANG = SDK + "/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 W = f"{OUT}/{ABI}"; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); APP, LIB = W + "/app", W + "/apk/lib/" + ABI; os.makedirs(LIB)
 run = lambda *a, **k: subprocess.run(a, check=True, **k)
@@ -31,7 +31,7 @@ for f, text in (("library", 'import ctypes\nopenxr_loader_library = ctypes.CDLL(
 unzip(f"{PARTS}/dl/loader.aar", LIB, lambda n: "libopenxr_loader.so" if n.endswith(f"/android.{ABI}/libopenxr_loader.so") or n == f"jni/{ABI}/libopenxr_loader.so" else None)
 # ---- the game's program: the same files as on the PC, and the Quest's own
 os.makedirs(APP + "/game")
-for f in glob.glob(SRC + "/*.py") + glob.glob(ME + "/py/*.py") + [ME + "/test/selftest.py"] * (ABI == "x86_64"): shutil.copy(f, APP + "/game")
+for f in [f for f in glob.glob(SRC + "/*.py") if not f.endswith("onepass.py")] + glob.glob(ME + "/py/*.py") + [ME + "/test/selftest.py"] * (ABI == "x86_64"): shutil.copy(f, APP + "/game")
 shutil.copytree(SRC + "/light", APP + "/game/light"); shutil.copytree(ME + "/licences", APP + "/licences")
 # the same moment for every file, so that the same source gives the same app
 compileall.compile_dir(APP + "/python/lib", quiet=2, legacy=True, invalidation_mode=M.UNCHECKED_HASH, stripdir=APP, workers=1); compileall.compile_dir(SITE, quiet=2, legacy=True, invalidation_mode=M.UNCHECKED_HASH, stripdir=APP, workers=1)
