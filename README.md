@@ -40,7 +40,7 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 
 One player only for now.
 
-**Played on Quest 3 and Steam Frame**, streaming from a Windows PC. Other headsets [should work](#headsets) but are untested.
+**Played on Quest 3**, with and without a PC, **and Steam Frame**, streaming from a Windows PC. Other headsets [should work](#headsets) but are untested.
 
 ## Requirements
 
@@ -101,7 +101,7 @@ If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
-**Experimental: this has never run on a real Quest.** It was only tried in a simulated headset and an Android emulator. It may stutter, above all on Quest 2. Playing from a PC uses the Windows version instead.
+**Tested on Quest 3.** Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
 
 1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
 2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
@@ -127,7 +127,8 @@ Start the PC software before the mod, and pick the right **OpenXR runtime**, the
 |---|---|---|
 | Steam Frame | SteamVR, from a Windows PC | **Works** |
 | Quest 3 | Virtual Desktop with VDXR, from a Windows PC | **Works** |
-| Quest 2, 3, 3S, Pro | without a PC, with the APK | Experimental, not tried on a real one |
+| Quest 3 | without a PC, with the APK | **Works** |
+| Quest 2, 3S, Pro | without a PC, with the APK | Not tried yet |
 | Quest 2, 3S, Pro | Virtual Desktop, Steam Link or Meta Horizon Link | Should work |
 | Rift, Rift S | Meta Horizon Link app, or SteamVR | Should work |
 | Valve Index, HTC Vive family | SteamVR | Should work |
