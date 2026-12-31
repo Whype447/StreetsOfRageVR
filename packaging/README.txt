@@ -1,4 +1,4 @@
-STREETS OF RAGE VR
+STREETS OF RAGE VR 0.8.0
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -18,7 +18,7 @@ WINDOWS
   Choose "More info", then "Run anyway". It only asks the first time.
 
 LINUX PC (64-bit, with SteamVR or Monado)
-  1  Extract Streets-of-Rage-VR-1.0-Linux.tar.gz.
+  1  Extract Streets-of-Rage-VR-0.8.0-Linux.tar.gz.
   2  Put your game file in the extracted folder.
   3  Start SteamVR, then double-click streets-of-rage-vr.sh and choose Execute/Run.
      In a terminal:   ./streets-of-rage-vr.sh          (add --flat for the normal screen)
@@ -28,7 +28,7 @@ LINUX PC (64-bit, with SteamVR or Monado)
 
 STEAM FRAME, WITHOUT A PC (experimental: not yet tried on a real one)
   1  On the headset open the dashboard, choose + (Launch Program), then Desktop.
-  2  Get Streets-of-Rage-VR-1.0-Steam-Frame.tar.gz and your game file onto it, for example
+  2  Get Streets-of-Rage-VR-0.8.0-Steam-Frame.tar.gz and your game file onto it, for example
      with its web browser or a USB stick. Extract the .tar.gz in your home folder and put
      the game file in the extracted folder.
   3  Run add-to-applications-menu.sh once. In the applications menu, right-click
@@ -43,9 +43,16 @@ QUEST, WITHOUT A PC
 
 
 HEADSETS
-  Start the PC software first. "SteamVR" also means: in SteamVR's Settings > OpenXR,
-  SteamVR should be the current OpenXR runtime.
-  PLAYED        Quest (Quest 3), Steam Frame       streaming from a Windows PC
+  Start the PC software first, and pick the right "OpenXR runtime", the part of it that
+  connects the mod to your headset:
+  STEAM FRAME   must be on SteamVR, or the mod won't find the headset. In SteamVR open
+                Settings > OpenXR and choose "Set SteamVR as OpenXR runtime".
+  QUEST 3       tested with VDXR. In the Virtual Desktop Streamer app on the PC, set
+                "OpenXR Runtime" to VDXR.
+  "SteamVR" below means the same setting as for Steam Frame.
+
+  WORKS         Steam Frame                        SteamVR, from a Windows PC
+                Quest 3                            Virtual Desktop (VDXR), from a Windows PC
   SHOULD WORK   Quest 2, 3S, Pro                   Virtual Desktop, Steam Link or Horizon Link
                 Rift, Rift S                       Meta Horizon Link app, or SteamVR
                 Valve Index, HTC Vive family       SteamVR
@@ -69,8 +76,9 @@ VR CONTROLS
   Jump                A                       A                       right A
   Special             B                       B                       right B
   Pause menu          left menu or Y          left View, right Menu   left B or A
-  Next view           click right stick       click right stick       click right stick
-  Re-centre view      click left stick        click left stick        click left stick
+  Next view           R3                      R3                      R3
+  Re-centre view      L3                      L3                      L3
+  L3 = click the left stick, R3 = click the right stick.
   On PS VR2, A and B are X and O, and the pause menu is Triangle.
   Vive wands and older Windows MR: squeeze right to jump, squeeze left for the special.
   Vive wands: touch pads instead of sticks, right menu button for the next view.

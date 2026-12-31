@@ -1,6 +1,6 @@
 WHAT CHANGED, BUILD BY BUILD
 
-FIRST PACKAGED VERSION (build 12 inside)
+0.8.0, FIRST PACKAGED VERSION (build 12 inside)
   Nothing to install any more: Python and the emulator core come in the folder.
   Starts from "Streets of Rage VR" with its own icon, asks for the game file when it
   is missing, and shows problems in a window instead of a console.

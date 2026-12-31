@@ -6,9 +6,17 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 
 > **This is an unofficial fan mod.** It is not made by, connected with or approved by Sega. **The game is not included**: you need your own copy of the game file. Free, and not for sale.
 
-| First person | From across the street |
-|---|---|
-| ![First person view](docs/first-person.jpg) | ![Third person view](docs/third-person.jpg) |
+**The three views, at the same moment in round 1**
+
+| First person | 3D VR | Theatre + table |
+|---|---|---|
+| ![First person view of round 1](docs/round1-first-person.jpg) | ![3D VR view of round 1, from across the street](docs/round1-3d-vr.jpg) | ![Theatre screen with a tabletop model of round 1](docs/round1-theatre-tabletop.jpg) |
+
+**More rounds, in first person**
+
+| Round 3: beachfront | Round 4: bridge | Round 6: factory |
+|---|---|---|
+| ![Round 3, the beachfront in the rain](docs/round3-beach.jpg) | ![Round 4, the bridge](docs/round4-bridge.jpg) | ![Round 6, the factory](docs/round6-factory.jpg) |
 
 - [What you get](#what-you-get)
 - [Requirements](#requirements)
@@ -64,7 +72,7 @@ Get the file for your system from the [Releases page](https://github.com/Whype44
 
 ### Windows
 
-1. Download `Streets-of-Rage-VR-1.0-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
+1. Download `Streets-of-Rage-VR-0.8.0-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
 2. Put your game file in the extracted folder. If you skip this, the mod asks for the file and copies it there.
 3. Connect your headset (**Steam Frame: SteamVR, Quest 3: Virtual Desktop**, see [Headsets](#headsets)), then double-click **Streets of Rage VR**.
 
@@ -74,7 +82,7 @@ Windows may say **"Windows protected your PC"** the first time, because the mod 
 
 ### Linux PC
 
-1. Download `Streets-of-Rage-VR-1.0-Linux.tar.gz` and extract it.
+1. Download `Streets-of-Rage-VR-0.8.0-Linux.tar.gz` and extract it.
 2. Put your game file in the extracted folder.
 3. Start SteamVR, then run `streets-of-rage-vr.sh`. Add `--flat` to play without a headset.
 
@@ -85,7 +93,7 @@ Run `add-to-applications-menu.sh` once if you want the mod, with its icon, in yo
 **Experimental: nobody has tried this on a real headset yet.** It may stutter or not start. Playing from a Windows PC over Steam Link uses the Windows version instead.
 
 1. On the headset, open the dashboard, choose **+** (Launch Program), then **Desktop**.
-2. Copy `Streets-of-Rage-VR-1.0-Steam-Frame.tar.gz` and your game file onto the headset. Extract the download in your home folder and put the game file in the extracted folder.
+2. Copy `Streets-of-Rage-VR-0.8.0-Steam-Frame.tar.gz` and your game file onto the headset. Extract the download in your home folder and put the game file in the extracted folder.
 3. Run `add-to-applications-menu.sh` once. In the applications menu, right-click **Streets of Rage VR** and choose **Add to Steam**.
 4. Start it from the Non-Steam part of your library.
 
