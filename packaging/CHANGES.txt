@@ -1,0 +1,105 @@
+WHAT CHANGED, BUILD BY BUILD
+
+FIRST PACKAGED VERSION (build 12 inside)
+  Nothing to install any more: Python and the emulator core come in the folder.
+  Starts from "Streets of Rage VR" with its own icon, asks for the game file when it
+  is missing, and shows problems in a window instead of a console.
+  New controller types: Pico, Vive, Vive Cosmos and Focus 3, HP Reverb, Samsung
+  Odyssey, and a general one meant for PS VR2 and Pimax.
+  Saves are in the "saves" folder.
+
+FROM THE TWELFTH BUILD
+  The Cheats page (it used to be called Debug) is hidden until you earn it:
+  finish the game on Normal, Hard or Hardest. It then stays in the pause menu.
+
+FROM THE ELEVENTH BUILD
+  Opening the headset's own menu no longer ends the game. It pauses while the
+  menu is open and carries on when you close it. If the headset drops the
+  connection, the game waits and carries on when the headset is back.
+  Round 8: the view out of the windows no longer overlaps or repeats.
+  Round 8: the red rug runs down the middle and nearly fills the hall, and the
+  boss's double door is nearly as wide.
+  Round 8: that door stays shut until every fight in front of it is won and the
+  game sends you on. In 3rd person nothing behind it shows until then.
+  Round 8: Mr. X's room has lost its candle stands and suits of armour.
+  The ending's four pictures stand out in 3D like the intro: the original
+  drawings, with people, cars and scenery at different depths.
+  One punch KO on Mr. X could leave the game stuck without an ending. Fixed.
+  The character stays in view when you walk towards the screen, in 3rd person at
+  every zoom and on the theatre's table.
+  Round 5: the funnels of the ships in the background stand on their decks.
+  Round 5: in 3rd person the covered parts of the deck have an upper wall and a
+  roof. Rounds 6 and 8 have a ceiling when you look up.
+
+FROM THE TENTH BUILD
+  Axel, Adam and Blaze: the redrawn, cartoony faces are gone. Every frame now
+  uses the original game's own face, only finer, so it stays the same person from
+  one frame to the next.
+
+FROM THE NINTH BUILD
+  Round 6: the conveyor belts are real 3D belts now. They move the way they carry
+  you, have arrows on them, and run all the way to the metal railing.
+  Round 6: each stamping press has two smaller plates, on the spots where the
+  original game hurts you. Yellow and black stripes on the floor mark them.
+  Round 7: the neon signs belong to companies now: Bison Industries, X HQ, Tommy
+  Gun Arms Company, Ironside Security and six more. The lift, tower and city are
+  a little grittier, with rust, soot and stains.
+  Round 8: the wall candles stand on arms that reach out, with real flames and
+  their own light, and the palace is a bit darker so you notice it.
+  Round 8: in 3rd person the wall carries on up and past both ends, with no black
+  or city showing above it, at every zoom.
+  Round 8: the boss's double door is solid, with its handles in the middle, and
+  swings open as you walk up to it once the gallery is clear.
+  Round 8: Mr. X has a new chair, and his room has real 3D things in it: window
+  frame, desk, armchairs, fire, safe and clock.
+
+FROM THE EIGHTH BUILD
+  Round 8 is a red and gold palace: a long gallery with chandeliers and windows
+  over the city, a double door that opens for the boss, and Mr. X's throne room.
+  Fighters: eyes, teeth and small details are sharper, faces and colours are
+  closer to the original.
+  Weapons follow the hands in every move, for all three heroes, and in first
+  person your fingers close round the handle.
+  Press Start screen: Axel stands in front, Adam and Blaze are whole.
+  Rooftop signs stand on frames or are bolted to blank walls, never over windows.
+  Round 1 has 30% fewer signs.
+  Round 2: the upper floors match the original wall, all the way up, with broken,
+  boarded and bricked-up windows and few lights. Real gutter pipes, one of them
+  dripping. Every third street light is broken.
+  Round 3: the boats are twice as far out, the beach is a little brighter.
+  Round 4: whiter lamps, so the green steel shows.
+  Round 5: the far shore is a tall industrial harbour with furnaces, chimneys,
+  cranes and moored liners, and the water glows with it.
+  3rd person zoom goes up to 150%.
+
+FROM THE SEVENTH BUILD
+  Round 5 is a ship at sea, round 6 a factory with stamping presses, round 7 a
+  freight elevator that climbs a tower while the city sinks past.
+  Round 3: light rain falls all round you, three times heavier in the cloudburst.
+  The big wheel is twice the size and the sea has real waves.
+  Round 1's shutters: One punch KO no longer hits people behind a closed door,
+  and the two empty garages have closed shutters.
+  Press Start screen: Adam and Blaze are whole, Axel stands bigger in front.
+  Demo play shows both fighters.
+
+FROM THE SIXTH BUILD
+  Round 1's shutters: whoever is waiting stands inside the garage now, and is
+  revealed as the door rolls up.
+  The pick-up icon shows the actual item (apple, pipe, knife...) next to the map.
+  3rd person zoom: 80% to 150%, starts at 100%. The old view was 80%.
+  A few more neon signs around the rooftop.
+
+FROM THE FIFTH BUILD
+  Round 3 is a beachfront and round 4 a very long suspension bridge.
+
+FROM THE FOURTH BUILD
+  Play with MOTION CONTROLS or an Xbox CONTROLLER (pause menu). The hands
+  disappear while you play with a controller.
+  The green roller shutters in round 1 are there, and roll up as you get near.
+  Round 2 is a run-down street now: it starts at the fence with the city behind,
+  has far fewer signs (half of them broken) and fewer cars, some burnt or smashed.
+  Its posters are fixed.
+  Redrawn: the whip woman's head, and Adam's and Axel's faces when they fight.
+  The rooftop is behind the theatre screen too, and its signs no longer repeat.
+  Cheats: one punch knocks out everyone on screen, and move speed X1, X2, X3.
+
