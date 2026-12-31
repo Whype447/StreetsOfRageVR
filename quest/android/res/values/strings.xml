@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">Streets of Rage VR</string>
+  <string name="choose">Choose your own Streets of Rage game file: the World, Rev A version, 512 KB, ending in .md, .bin or .gen. If it is in a .zip, unzip it first.</string>
+  <string name="button">Choose game file</string>
+  <string name="close">Close</string>
+  <string name="sorry">Streets of Rage VR had to stop. These lines say why. They are also in log.txt, next to your saves.</string>
+  <string name="by_cable">This headset has no file chooser. Connect it to a PC with a cable and copy the game file into Android/data/fanmod.streetsofrage.vr/files instead.</string>
+</resources>

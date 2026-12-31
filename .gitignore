@@ -19,3 +19,8 @@ __pycache__/
 *.dll
 *.so
 *.exe
+# signing keys
+*.jks
+*.pass
+*.keystore
+*.apk

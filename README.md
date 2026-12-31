@@ -58,11 +58,11 @@ Your file may have another name, and may end in `.md`, `.bin` or `.gen`, or be i
 
 **The rest**
 
-| | Windows | Linux PC | Steam Frame without a PC |
-|---|---|---|---|
-| System | 64-bit Windows 10 or 11 | 64-bit x86, glibc 2.33 or newer, X11 or XWayland | the headset's own SteamOS |
-| VR software | SteamVR, Virtual Desktop or Meta Horizon Link | SteamVR or Monado | built in |
-| Graphics | a card and driver with OpenGL 3.0 | the same | built in |
+| | Windows | Linux PC | Steam Frame without a PC | Quest without a PC |
+|---|---|---|---|---|
+| System | 64-bit Windows 10 or 11 | 64-bit x86, glibc 2.33 or newer, X11 or XWayland | the headset's own SteamOS | Quest 2, 3, 3S or Pro, in developer mode |
+| VR software | SteamVR, Virtual Desktop or Meta Horizon Link | SteamVR or Monado | built in | built in |
+| Graphics | a card and driver with OpenGL 3.0 | the same | built in | built in |
 
 There is nothing else to install. Python and the other parts come inside the download.
 
@@ -101,11 +101,19 @@ If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
-**Not available yet.** There is no APK to install. For now, a Quest needs a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
+**Experimental: this has never run on a real Quest.** It was only tried in a simulated headset and an Android emulator. It may stutter, above all on Quest 2. Playing from a PC uses the Windows version instead.
+
+1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
+2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
+3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.0-Quest.apk`.
+4. Copy your game file, unzipped, into the headset's **Download** folder.
+5. In the headset, open **Unknown sources** in your apps and start **Streets of Rage VR**. Press A and choose your game file. It only asks the first time.
+
+If the file chooser doesn't open, copy the game file into `Android/data/fanmod.streetsofrage.vr/files` instead. Saves, settings and `log.txt` are there too. If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Updating
 
-Extract the new version over the old one. Or copy the `saves` folder and your game file into the new folder.
+Extract the new version over the old one. Or copy the `saves` folder and your game file into the new folder. On Quest without a PC, install the new APK over the old one: removing the app also removes your saves.
 
 ## Headsets
 
@@ -119,6 +127,7 @@ Start the PC software before the mod, and pick the right **OpenXR runtime**, the
 |---|---|---|
 | Steam Frame | SteamVR, from a Windows PC | **Works** |
 | Quest 3 | Virtual Desktop with VDXR, from a Windows PC | **Works** |
+| Quest 2, 3, 3S, Pro | without a PC, with the APK | Experimental, not tried on a real one |
 | Quest 2, 3S, Pro | Virtual Desktop, Steam Link or Meta Horizon Link | Should work |
 | Rift, Rift S | Meta Horizon Link app, or SteamVR | Should work |
 | Valve Index, HTC Vive family | SteamVR | Should work |
@@ -260,6 +269,7 @@ Settings and your saved round are kept in the `saves` folder next to the program
 |---|---|
 | `mod/` | The mod itself, in Python: `game.py` runs the game and reads what happens in it, `render.py` draws, `vr.py` is the headset part, `sor1_3d.py` starts it. `light/` holds precomputed lighting |
 | `packaging/` | The start-up program, icon, player's README and build scripts |
+| `quest/` | What the Quest app adds to `mod/`, and its build scripts |
 | `docs/` | Pictures for this page |
 
 The packages are built on Linux with Python 3.13, git, make, curl, gcc, mingw-w64 and the aarch64 Linux gcc and g++:
@@ -269,7 +279,14 @@ sh packaging/get_parts.sh /tmp/parts                 # fetches Python and the li
 python3 packaging/build.py mod /tmp/parts /tmp/out   # makes all three packages; add windows, linux or frame for one
 ```
 
-Prefer that over starting the source by hand on Windows: the headset library `pyopenxr` 1.1.6501 needs a small change there, which the build makes.
+The Quest app also needs a Java compiler, and a signing key of your own with its password in a file beside it, named like the key plus `.pass`:
+
+```sh
+sh quest/get_parts.sh /tmp/quest-parts
+python3 quest/build.py mod /tmp/quest-parts /tmp/out my-key.jks
+```
+
+On Windows, prefer the packages over starting the source by hand: the headset library `pyopenxr` 1.1.6501 needs a small change there, which the build makes.
 
 What changed in each build is in [CHANGES.txt](packaging/CHANGES.txt).
 
