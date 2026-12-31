@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="420" alt="Streets of Rage cover art, with Axel in a Quest 3, Adam in a Steam Frame and Blaze in a Bigscreen Beyond 2"></p>
+<p align="center"><img src="docs/heroes-in-vr.jpg" width="100%" alt="Streets of Rage cover art, with Axel in a Quest 3, Adam in a Steam Frame and Blaze in a Bigscreen Beyond 2"></p>
 
 # Streets of Rage VR
 
