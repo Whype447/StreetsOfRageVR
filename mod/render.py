@@ -622,26 +622,6 @@ def build(level, table, bg_rows, pixels):
         if far.get("cut"):                                           # leave its flat sky out, so that ours shows behind the rooftops
             art = pixels[r0:r1, :wide]; blue = np.bincount(art[0]).argmax(); tops = [int(np.argmax((art[:, i:i + 2] != blue).any(1))) if (art[:, i:i + 2] != blue).any() else r1 - r0 for i in range(0, wide, 2)]
             flip = z > 1000
-            if far.get("pop"):                                       # some of the buildings stand forward of the rest, with sides to them
-                starts = [0]
-                for i in range(1, len(tops)):
-                    if abs(tops[i] - tops[i - 1]) >= 3 and i - starts[-1] >= 5: starts.append(i)
-                while x < x1:
-                    for n, (i, j) in enumerate(zip(starts, starts[1:] + [len(tops)])):
-                        near = z + far["pop"][n % len(far["pop"])]
-                        for c in range(i, j):
-                            top = tops[c]
-                            if top >= r1 - r0: continue
-                            a, b, h = x + c * 2 * k, x + (c * 2 + 2) * k, far["low"] + (r1 - r0 - top) * k
-                            opened += [(a, h, near, c * 2, base + r0 + top, sh), (b, h, near, c * 2 + 2, base + r0 + top, sh), (b, far["low"], near, c * 2 + 2, base + r1, sh), (a, far["low"], near, c * 2, base + r1, sh)]
-                        if near == z: continue
-                        for c, edge in ((i, i), (j - 1, j)):          # its two sides, dimmer than its front
-                            top = tops[c]
-                            if top >= r1 - r0: continue
-                            a, h = x + edge * 2 * k, far["low"] + (r1 - r0 - top) * k
-                            opened += [(a, h, z, c * 2, base + r0 + top, .9), (a, h, near, c * 2 + 2, base + r0 + top, .9), (a, far["low"], near, c * 2 + 2, base + r1, .9), (a, far["low"], z, c * 2, base + r1, .9)]
-                    x += wide * k
-                continue
             while x < x1:
                 for i, top in enumerate(tops):
                     if top < r1 - r0:
@@ -1477,13 +1457,12 @@ class Renderer:
         """On the table, the night sky and its buildings stand just behind whatever can be seen through. Nowhere
         else: the room round the model stays as it was."""
         if not self.level or not self.level.get("skyline"): return
-        rows = []
-        for a, b, low, *_ in self.level.get("open", ()):
+        rows, z, top, foot = [], lo[2] + 1, hi[1], -18.0     # as high as the buildings beside it, and down behind the base
+        for a, b, *_ in self.level.get("open", ()):
             a, b = max(a, lo[0]), min(b, hi[0])
             if b <= a: continue
-            z, top = lo[2] + 1, 126.0
-            u, v0, v1 = (lambda x: x / 700), .22, 1.0
-            rows += [(a, top, z, u(a), v0), (b, top, z, u(b), v0), (b, low, z, u(b), v1), (a, low, z, u(a), v1)]
+            u = lambda x: x / 700
+            rows += [(a, top, z, u(a), .08), (b, top, z, u(b), .08), (b, foot, z, u(b), 1.0), (a, foot, z, u(a), 1.0)]
         if not rows: return
         self._common(self.pic, mvp, eye); glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND)
         glBindTexture(GL_TEXTURE_2D, self._dusk() if self.level.get("dusk") else self.t_sky)

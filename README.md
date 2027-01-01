@@ -34,6 +34,8 @@ Play the first Mega Drive *Streets of Rage* in VR: walk its streets in first per
 - All eight rounds with 3D scenery: streets, beachfront, bridge, ship, factory, lift and palace.
 - Three views, changed with a click of the right stick: first person, 3D from across the street, and a big theatre screen with a small living model of the street on a table.
 - Real punches with motion controls, or an Xbox controller if you prefer.
+- Three ways to fight in first person VR: classic controls, **Combat Assist** or **Combo & Block**.
+- Pick up, dual wield and throw things with your own hands in first person.
 - Smooth or snap turning, teleport, a vignette, and an enemy map on your wrist or under the health bar.
 - Progress saved at each new round, and a Cheats page you unlock by finishing the game on Normal or harder.
 - A flat screen mode for playing without a headset.
@@ -72,7 +74,7 @@ Get the file for your system from the [Releases page](https://github.com/Whype44
 
 ### Windows
 
-1. Download `Streets-of-Rage-VR-0.8.1-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
+1. Download `Streets-of-Rage-VR-0.8.2-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
 2. Put your game file in the extracted folder. If you skip this, the mod asks for the file and copies it there.
 3. Connect your headset (**Steam Frame: SteamVR, Quest 3: Virtual Desktop**, see [Headsets](#headsets)), then double-click **Streets of Rage VR**.
 
@@ -82,7 +84,7 @@ Windows may say **"Windows protected your PC"** the first time, because the mod 
 
 ### Linux PC
 
-1. Download `Streets-of-Rage-VR-0.8.1-Linux.tar.gz` and extract it.
+1. Download `Streets-of-Rage-VR-0.8.2-Linux.tar.gz` and extract it.
 2. Put your game file in the extracted folder.
 3. Start SteamVR, then run `streets-of-rage-vr.sh`. Add `--flat` to play without a headset.
 
@@ -93,19 +95,19 @@ Run `add-to-applications-menu.sh` once if you want the mod in your applications 
 **Runs on a real Steam Frame from version 0.8.1.** A slight flicker may remain.
 
 1. On the headset, open the dashboard, choose **+** (Launch Program), then **Desktop**.
-2. Get `Streets-of-Rage-VR-0.8.1-Steam-Frame` and your game file onto it, for example with its web browser. Leave both in **Downloads**. There is nothing to extract.
-3. Double-click `Streets-of-Rage-VR-0.8.1-Steam-Frame`, then choose **Execute** and **Continue**. It finds your game file by itself.
+2. Get `Streets-of-Rage-VR-0.8.2-Steam-Frame` and your game file onto it, for example with its web browser. Leave both in **Downloads**. There is nothing to extract.
+3. Double-click `Streets-of-Rage-VR-0.8.2-Steam-Frame`, then choose **Execute** and **Continue**. It finds your game file by itself.
 4. Choose **Add to Steam**. From then on, start it from the Non-Steam part of your Steam library.
 
 Saves, settings and `log.txt` are in `.local/share/streets-of-rage-vr/saves` in your home folder. If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
-**Version 0.8.0 ran well on Quest 3.** Version 0.8.1 hasn't been tried on a real Quest yet. Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
+**Version 0.8.0 ran well on Quest 3.** Version 0.8.2 hasn't been tried on a real Quest yet. Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
 
 1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
 2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
-3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.1-Quest.apk`.
+3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.2-Quest.apk`.
 4. Copy your game file, unzipped, into the headset's **Download** folder.
 5. In the headset, open **Unknown sources** in your apps and start **Streets of Rage VR**. Press A and choose your game file. It only asks the first time.
 
@@ -204,6 +206,16 @@ It works with every headset and on the flat screen. With a headset, choose **Pla
 | Start, pause menu | Enter |
 | Pause menu, or quit from the title screens | Esc |
 
+## Fighting in first person
+
+| | |
+|---|---|
+| **Classic controls** | As in the original |
+| **Combat Assist** | Look at an enemy. A punch circle means your punch carries you to them |
+| **Combo & Block** | Land a punch, then follow the calls: left, right, uppercut, straight. Attacked? Hold both hands up to block |
+
+With motion controllers, point a hand at an item and pull that trigger to equip or eat it. Hold **grip** to carry it, and let go while swinging to throw it.
+
 ## Views
 
 Press **R3** to go to the next one.
@@ -220,7 +232,8 @@ Up and down pick a line, left and right (or A) change it, and B goes back. Chang
 |---|---|
 | **Resume** | Back to the game |
 | **Play with** | Motion controls, or an Xbox controller |
-| **VR Controls** | Turning and teleport, see below |
+| **VR Controls** | Turning, teleport and combat mode, see below |
+| **Tutorial/Controls** | Pictures of the controls and how things work |
 | **VR Settings** | View, picture and gameplay options, see below |
 | **Cheats** | Appears once you finish the game on Normal or harder |
 | **Return to menu** | Back to the title menu. **Continue** there restarts the round you reached |
@@ -232,6 +245,7 @@ Up and down pick a line, left and right (or A) change it, and B goes back. Chang
 | **Turn speed** | 4 | 1 (slow) to 10 (fast), for smooth turning |
 | **Invert turn** | Off | Swaps left and right on the turning stick |
 | **Teleport** | Off | First person only. Hold the left stick, aim the ring with your left hand, and let go to jump there |
+| **Combat mode** | Off | First person only. Combat Assist or Combo & Block, see [Fighting in first person](#fighting-in-first-person). You are also asked before your first game |
 
 | VR Settings | Default | |
 |---|---|---|
@@ -241,7 +255,7 @@ Up and down pick a line, left and right (or A) change it, and B goes back. Chang
 | **Enemy map** | Health bar | Under the health bar, on your left wrist, or off |
 | **3rd person zoom** | 100% | 80% to 150%. Higher shows more of the street |
 | **FPS VR spawns** | Flat normal distance | First person only. **FPS high distance** makes enemies arrive from twice as far away |
-| **Walk back** | On | Lets you go back through the area you are in |
+| **Walk back** | Off | Lets you go back through the area you are in |
 | **Lighting** | High | Low turns off the wet-street reflections. Try it if the picture stutters |
 | **Vignette** | Off | First person only. Darkens the edges while you move or turn, which can help with motion sickness |
 | **Passthrough** | Off | Shows your room around the theatre and table. Untested. If **On** isn't offered, use **Colour key** with Virtual Desktop's VR Passthrough, set to Red 255, Green 0, Blue 255 |

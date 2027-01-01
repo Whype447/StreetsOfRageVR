@@ -8,17 +8,19 @@ FIRST, THIRD, THEATRE = 0, 1, 2
 VIEWS = ("FIRST PERSON", "3D VR", "THEATRE + TABLE")
 INPUTS = ("MOTION CONTROLS", "CONTROLLER")
 SPAWNS = ("FLAT NORMAL DISTANCE", "FPS HIGH DISTANCE")
-ASSISTS = ("OFF", "COMBAT ASSIST", "UNINTERRUPTED COMBO")          # in the order of combat.OFF, LOCK, COMBO
+ASSISTS = ("OFF", "COMBAT ASSIST", "COMBO & BLOCK")          # in the order of combat.OFF, LOCK, COMBO
 CHOICES = dict(assist=ASSISTS, passthrough=("OFF", "ON", "COLOUR KEY"), lighting=("HIGH", "LOW"), map=("HEALTH BAR", "WRIST", "OFF"), spawns=SPAWNS, input=INPUTS)
 DEFAULTS = dict(view=FIRST, smooth_turn=True, turn_speed=4, invert_turn=False, vignette=False, teleport=False, assist=ASSISTS[0], big_punch=True, input=INPUTS[0], pickups=True, zoom=100,
-                passthrough="OFF", lighting="HIGH", map="HEALTH BAR", spawns=SPAWNS[0], backtracking=True,
-                cheats=False)                                # the Cheats page: earned by finishing the game on Normal or harder
+                passthrough="OFF", lighting="HIGH", map="HEALTH BAR", spawns=SPAWNS[0], backtracking=False,
+                cheats=False,                                # the Cheats page: earned by finishing the game on Normal or harder
+                chosen=False)                                # whether you have been asked how you want to fight
 
 
 def load():
     s = dict(DEFAULTS)
     try:
         with open(FILE) as f: saved = json.load(f)
+        if saved.get("assist") == "UNINTERRUPTED COMBO": saved["assist"] = ASSISTS[2]      # its name in the betas
         s.update({k: v for k, v in saved.items() if k in s and type(v) is type(s[k])})
     except (OSError, ValueError, AttributeError): pass
     s["view"] = s["view"] if s["view"] in (0, 1, 2) else 0

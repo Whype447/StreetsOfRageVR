@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.2 BETA 5 (Windows test build)
+STREETS OF RAGE VR 0.8.2
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -18,7 +18,7 @@ WINDOWS
   Choose "More info", then "Run anyway". It only asks the first time.
 
 LINUX PC (64-bit, with SteamVR or Monado)
-  1  Extract Streets-of-Rage-VR-0.8.1-Linux.tar.gz.
+  1  Extract Streets-of-Rage-VR-0.8.2-Linux.tar.gz.
   2  Put your game file in the extracted folder.
   3  Start SteamVR, then double-click streets-of-rage-vr.sh and choose Execute/Run.
      In a terminal:   ./streets-of-rage-vr.sh          (add --flat for the normal screen)
@@ -29,9 +29,9 @@ LINUX PC (64-bit, with SteamVR or Monado)
 
 STEAM FRAME, WITHOUT A PC
   1  On the headset open the dashboard, choose + (Launch Program), then Desktop.
-  2  Get Streets-of-Rage-VR-0.8.1-Steam-Frame and your game file onto it, for example with
+  2  Get Streets-of-Rage-VR-0.8.2-Steam-Frame and your game file onto it, for example with
      its web browser. Leave both in Downloads. There is nothing to unpack.
-  3  Double-click Streets-of-Rage-VR-0.8.1-Steam-Frame, then choose Execute and Continue.
+  3  Double-click Streets-of-Rage-VR-0.8.2-Steam-Frame, then choose Execute and Continue.
      It finds the game file by itself, and remembers it.
   4  Choose "Add to Steam". From then on, start it from your Steam library, under
      Non-Steam, without the desktop.
@@ -43,7 +43,7 @@ STEAM FRAME, WITHOUT A PC
   version.
 
 QUEST, WITHOUT A PC
-  Get Streets-of-Rage-VR-0.8.1-Quest.apk from the Releases page on GitHub. It runs
+  Get Streets-of-Rage-VR-0.8.2-Quest.apk from the Releases page on GitHub. It runs
   well on Quest 3; Quest 2, 3S and Pro haven't been tried. The steps are on the front page
   there. This download needs a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
 
@@ -73,12 +73,12 @@ HEADSETS
   Buttons wrong? SteamVR lets you change them: Settings > Controllers > Manage bindings.
 
 
-NEW IN THIS BETA: BEING HIT
+BEING HIT
   While you can't attack, the screen is faintly red and your hands guard your face.
   In first person the left or right edge glows: turn that way, the shorter way round,
   to face the attacker. No edge glows if they are already in front of you.
 
-NEW IN THIS BETA: YOUR HANDS (first person, motion controllers)
+YOUR HANDS (first person, motion controllers)
   Point       aim a hand at an item on the ground near you: it lights up.
   Trigger     (RT / R2 right hand, LT / L2 left) takes what you point at with that
               hand: a weapon is equipped, food is eaten. With a weapon in each hand,
@@ -98,15 +98,16 @@ TUTORIAL
   The flat screen version has a third view, the original 2D game (press V).
 
 COMBAT MODE (pause menu > VR Controls, first person only, off by default)
+  Before your first game in VR, with nothing saved, the mod asks which you want.
   COMBAT ASSIST          Look at an enemy: a soft glow round them. A punch circle means
                          your punch will carry you to them. Red: out of bounds.
-  UNINTERRUPTED COMBO    Look at an enemy: yellow circle. Land a punch, then answer
+  COMBO & BLOCK          Look at an enemy: yellow circle. Land a punch, then answer
                          three calls (left, right, uppercut, straight), 1.8 seconds
                          each, with either hand. It does the damage of the original's
                          punch chain, so some enemies survive it. Finish and it carries
                          you to the next enemy. If you are attacked it waits: hold both
                          hands up in front of your face to block, then carry on, safe for
-                         3 seconds. Miss a call and combos are off for 5 seconds.
+                         3 seconds. A finished combo keeps you safe for 2. Miss a call and combos are off for 5 seconds.
                          Playing with an Xbox controller: triggers are left and right,
                          A is uppercut, X is straight, both triggers block.
 
@@ -166,7 +167,7 @@ VR SETTINGS
                 look; new arrivals flash yellow; orange dots are off the map's edge
   FPS VR spawns FLAT NORMAL, or FPS HIGH to make enemies arrive from twice as
                 far away (first person only)
-  Walk back     lets you go back through the area you are in. The clock stops while
+  Walk back     off unless you turn it on: go back through the area you are in. The clock stops while
                 you are well behind the furthest point you have reached.
   Pick-up icon  shows a picture of the item next to the map when you are close
                 enough to take it, and a ring on the ground around it

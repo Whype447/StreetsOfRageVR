@@ -33,6 +33,13 @@ Change view      click the right stick: first person, 3D from the side,
 Face forward     click the left stick
 An Xbox controller connected to the headset over Bluetooth works too.
 
+HANDS AND FIGHTING (first person, new in 0.8.2)
+Before your first game you choose: classic controls, Combat Assist or
+Combo & Block. Change it later in the pause menu under VR Controls.
+Point at an item and pull a trigger to equip or eat it with that hand.
+Hold grip to carry it; let go while swinging to throw.
+Pause menu > Tutorial/Controls shows the rest with pictures.
+
 IF IT ISN'T SMOOTH
 The game draws a smaller picture by itself when the headset can't keep up.
 Keep VR SETTINGS > LIGHTING on LOW (HIGH adds reflections and is heavy).

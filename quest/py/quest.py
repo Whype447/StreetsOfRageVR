@@ -283,6 +283,10 @@ def vignette(self, lens, *a, **k):
     """It sits on your face, not in the world: no distance between the eyes."""
     NOW[0].eyes.use(1); _vignette(self, lens, *a, **k); NOW[0].eyes.use(0)
 R.Renderer.vignette = vignette
+_on_face = R.Renderer.on_face
+def on_face(self, lens, *a, **k):                            # the red of being hit: on your face too
+    NOW[0].eyes.use(1); _on_face(self, lens, *a, **k); NOW[0].eyes.use(0)
+R.Renderer.on_face = on_face
 
 _blends = xr.enumerate_environment_blend_modes
 def blends(*a, **k): return list(_blends(*a, **k)) + ([xr.EnvironmentBlendMode.ALPHA_BLEND] if NOW[0].room is not None else [])

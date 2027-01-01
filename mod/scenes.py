@@ -16,6 +16,12 @@ def pictures(atlas):
         for c, p in zip(cols[1:], odds): s[(r >= lo) & (r < lo + p), :3] = c; lo += p
         return s
     add("grass", mottled(128, 128, (16, 52, 28), (24, 70, 36), (10, 38, 24), (36, 88, 44), odds=(.22, .22, .05)))
+    for i, (wall, lit, dim, odds) in enumerate((((10, 14, 44), (72, 140, 232), (22, 34, 78), .34), ((16, 20, 58), (108, 180, 244), (28, 42, 92), .22),
+                                                ((8, 10, 34), (48, 104, 200), (18, 26, 62), .42), ((20, 18, 52), (232, 200, 132), (30, 32, 70), .10))):
+        s = sheet(64, 64, wall); r = np.random.default_rng(60 + i)      # round 3's city: blocks of flats, whole windows on a 16 grid
+        for y in range(0, 64, 16):
+            for x in range(0, 64, 16): fill(s, x + 4, y + 4, x + 12, y + 12, lit if r.random() < odds else dim)
+        add(f"block{i}", s)
     add("sand", mottled(128, 128, (142, 110, 108), (108, 76, 76), (160, 132, 118), (120, 116, 92), odds=(.22, .16, .06)))
     s = sheet(128, 64, (92, 88, 92))                         # promenade slabs
     for y in range(0, 64, 16):
@@ -212,6 +218,22 @@ def beach(level, k):
         for i in range(n):
             (ax, ay, z), (bx, by, _) = at(i), at(i + 1); q(always, [(ax, ay + .7, z), (bx, by + .7, z), (bx, by - .3, z), (ax, ay - .3, z)], "black", 1)
             if i: k.bulb(always, ax, ay - 3, z, 2, ("bulb_r", "bulb_y", "bulb_b", "bulb_g", "bulb_p")[i % 5])
+
+    # the city beyond the park: blocks of our own, some forward of others, sized to whole windows
+    r = random.Random(33)
+    def city(z, deep, low, high, shade):
+        x = -1900
+        while x < END + 1900:
+            w, h, d = 16 * r.randrange(6, 12), 16 * r.randrange(low, high), 16 * r.randrange(0, deep)
+            face = f"block{r.randrange(4)}"
+            k.box(always, x, x + w, 0, h, z + d - 48, z + d, face, shade, 64, 64)
+            k.box(always, x - 3, x + w + 3, h, h + 6, z + d - 51, z + d + 3, "black", 1)          # the roof's edge
+            if r.random() < .45:                                   # a narrower top on some
+                u = 16 * r.randrange(1, 3); k.box(always, x + u, x + w - u, h + 6, h + 6 + 16 * r.randrange(1, 4), z + d - 40, z + d - 8, face, shade * .9, 64, 64)
+            elif r.random() < .3: k.bulb(always, x + w / 2, h + 12, z + d, 3, "bulb_r")
+            x += w + 16 * r.choice((0, 0, 1))
+    city(-760, 2, 14, 22, 1.0)                                     # behind, darker, fills the gaps
+    city(-640, 6, 11, 24, 1.6)
 
     # out at sea
     def boat(x, z, long, seed, sail=True):

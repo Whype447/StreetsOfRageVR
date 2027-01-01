@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.2 (1 January 2027)
+
+**Choose how you fight** (first person VR, asked before your first game)
+- **Classic controls:** as in the original.
+- **Combat Assist** (recommended): look at an enemy and a punch carries you to them.
+- **Combo & Block:** land a punch, then follow the left, right, uppercut and straight calls. Hold both hands up to block. Finish and you're safe for 2 seconds.
+
+**Your hands** (first person VR)
+- Point at an item and pull a trigger to equip or eat it. A weapon in each hand if you like.
+- Grip to carry, throw or drop. Throws break phone booths and other objects.
+- You can see your hands grab enemies, and your knees and kicks.
+
+**Being hit**
+- Red screen and bang, your hands guard your face, and the side your attacker is on glows.
+
+**New menus**
+- Tutorial/Controls pages with pictures.
+- A new pick-up card.
+
+**Looks**
+- Round 2: purple night sky, darker street, more broken lamps and signs.
+- Round 3: a new 3D city behind the park.
+- Table view: road, cars, lamp posts, and a taller sky behind fences.
+- Crisper, deeper fighters.
+- Sometimes the intro is down in the street.
+
+**Also**
+- Flat screen: a classic 2D view (press V).
+- Phone booths no longer leave a copy behind when hit.
+- Walk back is now off by default.
+
 ## 0.8.1 (31 December 2026)
 
 **Steam Frame without a PC**

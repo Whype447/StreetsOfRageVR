@@ -12,6 +12,8 @@ OFF, LOCK, COMBO = 0, 1, 2
 CALLS = ("LEFT", "RIGHT", "UPPERCUT", "STRAIGHT")
 ANSWER = 108                # ticks to answer a call, or to block: 1.8 seconds
 SAFE = 180                  # ticks nothing can touch you after a block
+WON = 120                   # ticks nothing can touch you after a combo is finished
+ORDINARY = range(0x20, 0x29)    # the rest of FINISHABLE are bosses
 BLOWS = (1, 1, 1, 2)        # the original's chain: what each punch takes off them
 PAUSE = 300                 # ticks without combos after losing one
 DASH = 8                    # ticks it takes to get there
@@ -26,7 +28,7 @@ class Combat:
 
     def reset_combat(self):
         self.locked, self.dash, self.watch, self.combo, self.cooldown, self.struck = None, None, None, None, 0, None
-        self.safe = 0
+        self.safe, self.whole = 0, None
 
     def foe(self, slot):
         return next((t for t in self.things if t.slot == slot and t.foe and t.pieces and 0 <= t.hp < 0x400), None)
@@ -115,6 +117,7 @@ class Combat:
     def _finisher(self, c):
         """The heavy blow: down they go, for good if that was the last they had in them. Then on to the next."""
         t = self.foe(c["slot"]); self.combo = None; self.watch = None
+        self.safe = max(self.safe, self.tick + WON); self.whole = c["mine"]
         if t:
             if c["hp"] < 0: self._finish(t)
             else:
@@ -161,6 +164,8 @@ class Combat:
             if not t or self.tick > w["until"] or self.act in HURT or self.act in HOLDING: self.watch = None
             elif w["hit"] is None:
                 if t.hp < w["hp"]: w["hit"] = self.tick
+            elif t.kind not in ORDINARY:                       # a boss shrugs a punch off in its own way, and soon: straight in
+                self.watch = None; self._begin(t, 1)
             elif self.w(t.slot + 0x30) >> 8 == 3: self.watch = None                                    # it floored them
             elif self.w(t.slot + 0x30) >> 8 == 2 and self.w(t.slot + 0x50) >> 8 or self.tick - w["hit"] > 6:
                 self.watch = None; self._begin(t, 1)
@@ -172,6 +177,13 @@ class Combat:
                 a = i * 2
                 if a == 0x32: v = c["hp"] & 0xFFFF
                 if a != ANIMATION and self.w(s + a) != v: self._set(s + a, v)
+        if not c and self.tick < self.safe:                  # untouchable for a moment: a blow that lands is taken back
+            before = self.whole
+            if before and (self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(before[0x32 // 2])):
+                for i, v in enumerate(before):
+                    if self.w(PLAYER + i * 2) != v: self._set(PLAYER + i * 2, v)
+                self.hurt = 0
+            elif self.act not in HURT: self.whole = self._words(PLAYER)
         guarded = c and c["mine"] is not None
         if c and c["mine"] is None and self.act in STANDING: c["mine"] = self._words(PLAYER)
         if guarded and (self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(c["mine"][0x32 // 2])):         # someone has had a go at you

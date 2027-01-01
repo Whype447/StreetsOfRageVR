@@ -105,7 +105,7 @@ def card(kind, actions):
 
 # ---------------- the pages
 def pages(vr):
-    return ("CONTROLS", "ON THE STREET", "OPTIONS") + (("COMBAT ASSIST", "UNINTERRUPTED COMBO") if vr else ())
+    return ("CONTROLS", "ON THE STREET", "OPTIONS") + (("COMBAT ASSIST", "COMBO & BLOCK") if vr else ())
 
 
 def _pad(x, y, right):
@@ -207,12 +207,35 @@ def _combo():
     return out
 
 
+def chooser(at):
+    """Asked once, before your first game in the headset: which way to fight. at: the panel picked out."""
+    out = frame(-232, -132, 232, 132, .97) + box(-232, 106, 232, 132, (.10, .10, .16)) + box(-232, 104, 232, 106, RED)
+    out += text(0, 126, "HOW DO YOU WANT TO FIGHT?", GOLD, 1.6, "centre")
+    panels = (("CLASSIC CONTROLS", ("PUNCH, GRAB, JUMP", "JUST LIKE THE", "ORIGINAL GAME")),
+              ("COMBAT ASSIST", ("LOOK AT AN ENEMY", "TOO FAR AWAY? YOUR", "PUNCH TAKES YOU THERE")),
+              ("COMBO & BLOCK", ("LAND A PUNCH, THEN", "ANSWER THE CALLS.", "ATTACKED? HANDS UP")))
+    for i, (name, words) in enumerate(panels):
+        x, on = (i - 1) * 152, i == at
+        if on: out += box(x - 74, -75, x + 74, 95, GOLD)
+        out += box(x - 71, -72, x + 71, 92, SHADE if on else (.09, .09, .12))
+        out += text(x, 84, name, GOLD if on else INK, 1.0, "centre")
+        if i == 0: out += fist(x - 22, 36, 38, GOLD) + fist(x + 22, 36, 38, GOLD)
+        elif i == 1: out += person(x, 14, INK) + circle(x, 40, 14, INK)
+        else:
+            out += person(x, 14) + circle(x, 40, 13, YELLOW) + arrow(x - 34, 40, -1, 0, YELLOW, 1.2) + arrow(x + 34, 40, 1, 0, YELLOW, 1.2) + shield(x + 54, 24, 9, GOLD)
+        for k, t in enumerate(words): out += text(x, -10 - k * 15, t, INK, .75, "centre")
+    out += box(-48, 94, 48, 103, RED) + text(0, 102, "RECOMMENDED", INK, .85, "centre")
+    out += text(0, -84, "ONLY APPLIES TO FIRST PERSON VR", GOLD, 1.0, "centre")
+    out += text(0, -102, "STICK: CHOOSE     A OR TRIGGER: SELECT", INK, .85, "centre")
+    return out + text(0, -116, "CHANGE IT LATER: PAUSE > VR CONTROLS", DIM, .8, "centre")
+
+
 def page(tab, vr):
     """Everything on one page of the guide, and the frame round it."""
     names = pages(vr); name = names[tab % len(names)]
     out = frame(-170, -120, 170, 112, .97) + box(-170, 88, 170, 112, (.10, .10, .16)) + box(-170, 86, 170, 88, RED)
     out += text(0, 106, name, GOLD, 1.5, "centre")
-    out += dict(CONTROLS=_controls, **{"ON THE STREET": _street, "OPTIONS": _options}, **{"COMBAT ASSIST": lambda v: _assist(), "UNINTERRUPTED COMBO": lambda v: _combo()})[name](vr)
+    out += dict(CONTROLS=_controls, **{"ON THE STREET": _street, "OPTIONS": _options}, **{"COMBAT ASSIST": lambda v: _assist(), "COMBO & BLOCK": lambda v: _combo()})[name](vr)
     out += box(-170, -98, 170, -96.5, SHADE)
     out += arrow(-150, -108, -1, 0, GOLD, .8) + arrow(150, -108, 1, 0, GOLD, .8)
     out += text(0, -104, f"{tab % len(names) + 1} OF {len(names)}    LEFT/RIGHT: PAGE   B: BACK" if vr else f"{tab % len(names) + 1} OF {len(names)}    LEFT/RIGHT: PAGE   ESC: BACK", DIM, .8, "centre")

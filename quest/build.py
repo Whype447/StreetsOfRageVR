@@ -3,7 +3,7 @@ x86_64 is only for trying the app in an Android emulator. The game file must nev
 import compileall, glob, os, re, shutil, subprocess, sys, zipfile
 from py_compile import PycInvalidationMode as M
 SRC, PARTS, OUT, KEY = map(os.path.abspath, sys.argv[1:5]); ABI = sys.argv[5] if len(sys.argv) > 5 else "arm64-v8a"; ME = os.path.dirname(os.path.abspath(__file__))
-CODE, VERSION = 3, "0.8.1"
+CODE, VERSION = 4, "0.8.2"
 SDK = PARTS + "/sdk/usr/local/android-sdk"; TOOLS, JAR = SDK + "/build-tools/33.0.0", SDK + "/platforms/android-33/android.jar"; CLANG = SDK + "/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 W = f"{OUT}/{ABI}"; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); APP, LIB = W + "/app", W + "/apk/lib/" + ABI; os.makedirs(LIB)
 run = lambda *a, **k: subprocess.run(a, check=True, **k)
@@ -54,7 +54,7 @@ shutil.copy(f"{PARTS}/corebuild/libs/{ABI}/libretro.so", LIB)
 run(f"{CLANG}/{'aarch64' if ABI != 'x86_64' else 'x86_64'}-linux-android29-clang", "-O2", "-shared", "-fPIC", "-fvisibility=hidden", "-I" + W + "/h/include/python3.13", ME + "/android/sor.c", "-o", LIB + "/libsor.so", "-L" + LIB, "-lpython3.13", "-laaudio", "-llog", "-landroid", "-Wl,-z,max-page-size=16384", "-Wl,-soname,libsor.so")
 for f in glob.glob(LIB + "/*.so"): run(CLANG + "/llvm-strip", "--strip-unneeded", f)
 # ---- the Java side, and the package
-A = ME + "/android"; shutil.copytree(A + "/res", W + "/res"); shutil.copy(ME + "/../packaging/icon-1024.png" if os.path.exists(ME + "/../packaging/icon-1024.png") else SRC + "/packaging/icon-1024.png", W + "/res/drawable-nodpi/icon.png")
+A = ME + "/android"; shutil.copytree(A + "/res", W + "/res"); os.makedirs(W + "/res/drawable-nodpi", exist_ok=True); shutil.copy(ME + "/../packaging/icon-1024.png" if os.path.exists(ME + "/../packaging/icon-1024.png") else SRC + "/packaging/icon-1024.png", W + "/res/drawable-nodpi/icon.png")
 run(TOOLS + "/aapt2", "compile", "--dir", W + "/res", "-o", W + "/res.zip")
 run(TOOLS + "/aapt2", "link", "-I", JAR, "--manifest", A + "/AndroidManifest.xml", "--version-code", str(CODE), "--version-name", VERSION, "--java", W + "/gen", "-o", W + "/base.apk", W + "/res.zip")
 java = glob.glob(A + "/java/**/*.java", recursive=True) + glob.glob(W + "/gen/**/*.java", recursive=True); os.makedirs(W + "/classes")

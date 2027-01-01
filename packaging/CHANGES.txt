@@ -1,52 +1,24 @@
 WHAT CHANGED, BUILD BY BUILD
 
-0.8.2 BETA 5 (Windows only, for testing)
-  Grip throws: a throwing motion as you let go now throws, even when your arm has
-  stopped before your fingers open; let go without one and it drops.
-  Round 3: some of the city's buildings stand forward of the rest.
-  Fighters: a little more depth and detail again.
-
-0.8.2 BETA 4 (Windows only, for testing)
-  Uninterrupted combo: as long and as hard as the original's own punch chain (your
-  punch, then three calls, which may not finish them), 1.8 seconds each, a straight
-  punch added, either hand, and finishing one carries you on to the next enemy. No
-  more immunity: if you are attacked the combo waits; hold both hands up to block.
-  Combat assist: a soft glow in place of the white line, and the punch that
-  carries you to an enemy lands as you get there.
-  Grip drops or throws what you have equipped, and something gripped can be swung.
-  Throws go half as far again and break phone booths and the other objects.
-  Table view: the roadway, kerb, hedges, lamp posts and parked cars now show.
-  Table view: the sky and buildings show behind the see-through fences.
-  Round 2: a purple glow in the night sky, a darker street, more dead lamps and signs.
-  The intro is sometimes down in the street in place of the rooftop.
+0.8.2
+  Before your first game in VR you are asked how to fight: Classic controls, Combat
+  Assist (recommended) or Combo & Block. First person only. Change it in VR Controls.
+  Combat Assist: look at an enemy and a punch carries you to them.
+  Combo & Block: land a punch, then follow the calls. Hold both hands up to block.
+  Finishing a combo keeps you safe for 2 seconds.
+  First person: point and pull a trigger to equip or eat, a weapon in each hand, grip
+  to carry, throw or drop. Throws break phone booths and other objects.
+  First person: your hands grab enemies, your knees and kicks show.
+  Being hit: red screen and bang, hands guard your face, the attacker's side glows.
+  Tutorial/Controls pages and a new pick-up card.
+  Round 2: purple night sky, darker street, more dead lamps and signs.
+  Round 3: a new 3D city behind the park.
+  Table view: road, cars, lamp posts and the sky behind fences.
   Fighters shaded a little deeper and crisper.
-
-0.8.2 BETA 3 (Windows only, for testing)
-  Pause menu: Tutorial/Controls, with pictures of the controls, what the signs mean
-  and how the combat modes work.
-  The card for picking things up is redrawn to match the game's status bar, sits
-  over the item and names it.
-  Flat screen: V (or right stick click) now also shows the original 2D game.
-
-0.8.2 BETA 2 (Windows only, for testing)
-  New in VR Controls, first person only: Combat mode, off by default.
-  Combat assist: look at an enemy for an outline; if they are out of reach, a punch
-  circle means your punch carries you to them.
-  Uninterrupted combo: land a punch, then answer left, right and uppercut calls.
-  You can't be hurt while a combo lasts.
-
-0.8.2 BETA 1 (sent out as 0.9.0 beta 1)
-  While you are hit: a faint red screen with a red bang, and your hands guard your
-  face until you can attack again. In other views the red bang is over your head.
-  In first person the left or right side glows, whichever is the shorter turn to
-  face the attacker.
-  The yellow hit bangs are drawn in front of enemies.
-  First person: point at an item and pull a trigger to equip or eat it with that
-  hand, a weapon in each hand if you like. Grip carries an item; throw it by letting
-  go while swinging.
-  First person: your hands take hold of a grabbed enemy, and your knees show.
-  Jump attacks show your legs kicking.
-  Phone boxes: no more copy left standing when hit; the one that flies off flashes.
+  The intro is sometimes down in the street.
+  Flat screen: a classic 2D view (V).
+  Phone booths no longer leave a copy behind when hit.
+  Walk back is off by default.
 
 0.8.1
   The police special works as in the original, in every view: the picture runs back

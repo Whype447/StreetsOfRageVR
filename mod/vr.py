@@ -487,6 +487,7 @@ class Play:
         self.punches = assist.Punches()
         self.grips, self.trail, self.mute, self.wants = [False, False], [[], []], [0.0, 0.0], [False, False]
         self.pointing, self.guarding, self.holding, self.hold_at = [None, None], 0.0, 0.0, [None, None]
+        self.newcomer, self.choosing, self.choice, self.choose_age = False, False, 1, 0.0
         self.head_space = xr.create_reference_space(ctx.session, xr.ReferenceSpaceCreateInfo(
             reference_space_type=xr.ReferenceSpaceType.VIEW))
 
@@ -521,6 +522,11 @@ class Play:
             self.menu.show(stage=g.can_continue); self.wait_release = True
             self.menu_at = R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.05, -1.25)
         elif not g.paused and self.menu.open: self.menu.hide(); self.wait_release = True
+        # a first game, nothing saved: ask how they want to fight, as soon as the fighter is picked
+        if g.mode == SELECT and not g.last_save and not self.set["chosen"]: self.newcomer = True
+        if self.newcomer and g.playing and not g.demo and not g.paused and not self.choosing:
+            self.choosing, self.choice, self.choose_age = True, 1, 0.0
+            self.menu_at = R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.05, -1.25)
         g.far_spawns = self.set["spawns"] == SPAWNS[1] and self.set["view"] == FIRST
         g.long_arms = self.set["view"] == FIRST and self.set["big_punch"]
         g.backtrack = self.set["backtracking"]
@@ -543,6 +549,7 @@ class Play:
         gap = (want - self.panel + math.pi) % (2 * math.pi) - math.pi
         if abs(gap) > .45: self.panel += (abs(gap) - .45) * math.copysign(1 - math.exp(-23 * self.dt), gap)
         if here: self.owed = min(self.owed + past * FPS, 4)
+        if self.choosing: self.owed = 0.0                     # the street waits for your answer
         self.then = now
         while here and self.owed >= 1:
             g.step(self.held); self.view.update(self.set["view"] == THEATRE or g.calling); self.menu.watch(g, self.view); self.owed -= 1
@@ -588,6 +595,7 @@ class Play:
         if any(entered): menu.unlock(g)
         if tap["recentre"]: self.body.recentre(self.head, g.face if g.playing else 1); self.panel = None
         if tap["view"] and g.playing: s["view"] = (s["view"] + 1) % 3; save_settings(s)
+        if self.choosing: self.choose(move, turn, tap, any(hit)); return
         if menu.open: self.use_menu(move, turn, tap, any(hit) and not code.near and not any(entered)); return
         if self.wait_release:                                # a button that closed the menu must not also jump
             if any(down.values()) or any(squeeze): return
@@ -726,6 +734,15 @@ class Play:
             out.append(m @ R.turn_z(s * .45))
         return out
 
+    def choose(self, move, turn, tap, trigger):
+        """The question before a first game: left and right, then A or a trigger."""
+        self.choose_age += self.dt
+        x = max(move[0], turn[0], key=abs)
+        if self.pressed("pick_x", abs(x) > .6): self.choice = max(0, min(2, self.choice + (1 if x > 0 else -1)))
+        if (tap["jump"] or trigger) and self.choose_age > .6:       # not the press that picked your fighter
+            self.set["assist"], self.set["chosen"] = ASSISTS[self.choice], True; save_settings(self.set)
+            self.choosing = self.newcomer = False; self.wait_release = True
+
     def use_menu(self, move, turn, tap, trigger):
         m = self.menu
         x, y = max((move, turn), key=lambda q: abs(q[0]) + abs(q[1]))
@@ -790,6 +807,7 @@ class Play:
         if self.shade > .02: view.vignette(lens, self.shade)
         if self.blink > .02: view.vignette(lens, min(1.0, self.blink), True)
         if self.menu.open: view.menu(see @ self.menu_at @ R.scale(1.25 / 310), self.menu)
+        elif self.choosing: view.draw_flat(see @ self.menu_at @ R.scale(1.5 / 464), guide.chooser(self.choice), True, True)
 
     def draw_world(self, see, cam, t):
         g, view = self.g, self.view; view.clear()
