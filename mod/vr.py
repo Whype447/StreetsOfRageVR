@@ -11,6 +11,7 @@ from OpenGL.GL import *
 import pad
 import render as R
 import assist
+import guide
 from game import *
 from feel import Feel, guard, blend
 from hands import WEAPONS as CAN_EQUIP
@@ -797,19 +798,27 @@ class Play:
         if pose is not None: self.view.hand(i, see @ pose @ R.scale(HAND / PX), reach)
 
     def draw_note(self, see):
-        """What the triggers and grips would do just now."""
+        """A card saying what the triggers and grips would do just now: over the thing you point at, or
+        before you for what you hold."""
         g = self.g
-        if g.paused or self.menu.open: return
-        lines = []
-        for i, t in ((0, "LT"), (1, "RT")):
-            held = g.carried[i]
-            if held: lines.append(f"PULL {t} TO " + ("EQUIP" if held["kind"] in CAN_EQUIP else "EAT" if held["kind"] in (0x47, 0x4B) else "TAKE"))
-            elif self.pointing[i] is not None: lines.append(f"{t} TAKE   GRIP HOLD")
-        if not lines: return
-        wide = max(len(q) for q in lines) * 4 + 6; tall = len(lines) * 12 + 4
-        at = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.30, -1.15) @ R.scale(.0024)
-        self.view.draw_flat(at, [(-wide, 6, 0, .02, .02, .08, .7), (wide, 6, 0, .02, .02, .08, .7), (wide, -tall, 0, .02, .02, .08, .7), (-wide, -tall, 0, .02, .02, .08, .7)], True, True)
-        self.view.words(at, [(-len(q) * 4, -1 + i * 12, q) for i, q in enumerate(lines)])
+        if g.paused or self.menu.open or g.combo: return
+        eye = self.head[:3, 3]
+        held = [(i, g.carried[i]) for i in (0, 1) if g.carried[i]]
+        if held:
+            what = lambda k: "EQUIP" if k in CAN_EQUIP else "EAT" if k in (0x47, 0x4B) else "TAKE"
+            for i, item in held:
+                at = see @ R.translate(*eye) @ R.turn_y(heading(self.head)) @ R.translate((i * 2 - 1) * (.2 if len(held) > 1 else 0), -.36, -1.1) @ R.turn_x(-.3) @ R.scale(.003)
+                self.view.draw_flat(at, guide.card(item["look"], [("RT" if i else "LT", what(item["kind"]))]), True, True)
+        room = self.body_room()
+        for slot in {q for q in self.pointing if q is not None}:
+            t = next((t for t in g.things if t.slot == slot), None)
+            if not t or held: continue
+            at = (room @ (t.x, 20, t.ground * R.ZS, 1))[:3]; d = eye - at
+            far, flat = float(np.linalg.norm(d)), math.hypot(d[0], d[2])
+            hands = [("RT" if i else "LT", "TAKE") for i in (0, 1) if self.pointing[i] == slot]
+            if len(hands) == 2: hands = [("LT/RT", "TAKE")]
+            m = see @ R.translate(*at) @ R.turn_y(math.atan2(d[0], d[2])) @ R.turn_x(-math.atan2(d[1], flat)) @ R.scale(.003 * max(1.0, far * .8))
+            self.view.draw_flat(m, guide.card(g.looks(t), hands + [("GRIP", "HOLD")]), True, True)
 
     def map_yaw(self):
         """Up on the map: where you look in first person, up the screen in the other views."""

@@ -1,5 +1,12 @@
 WHAT CHANGED, BUILD BY BUILD
 
+0.8.2 BETA 3 (Windows only, for testing)
+  Pause menu: Tutorial/Controls, with pictures of the controls, what the signs mean
+  and how the combat modes work.
+  The card for picking things up is redrawn to match the game's status bar, sits
+  over the item and names it.
+  Flat screen: V (or right stick click) now also shows the original 2D game.
+
 0.8.2 BETA 2 (Windows only, for testing)
   New in VR Controls, first person only: Combat mode, off by default.
   Combat assist: look at an enemy for an outline; if they are out of reach, a punch

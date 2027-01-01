@@ -1,7 +1,7 @@
 """Makes the download packages. usage: build.py <mod source> <parts folder> <output folder> [windows|linux|frame ...]
 parts: dl/ (python + wheels), win/ and lin/<arch>/ (emulator core built from source), licences/"""
 import hashlib, compileall, os, re, shutil, subprocess, sys, tarfile, zipfile, glob
-SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.8.2-beta2"
+SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.8.2-beta3"
 NOT_OURS = {"settings.json", "continue.sav"}
 DROP_STD = "test idlelib tkinter turtledemo ensurepip lib2to3 venv pydoc_data __phello__ turtle.py".split()
 

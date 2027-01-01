@@ -1,6 +1,7 @@
 """The pause menu, and the settings behind them (kept in settings.json)."""
 import json, os
 from debug import LISTS
+import guide
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
 FIRST, THIRD, THEATRE = 0, 1, 2
@@ -33,9 +34,9 @@ def save(s):
     except OSError as e: print("Could not save the settings:", e)
 
 
-TITLES = dict(main="PAUSE", controls="VR CONTROLS", settings="VR SETTINGS", cheats="CHEATS")
-PARENT = dict(controls="main", settings="main", cheats="main")
-PAGE_WIDTH = dict(main=250, controls=300, settings=310, cheats=250)
+TITLES = dict(main="PAUSE", controls="VR CONTROLS", settings="VR SETTINGS", cheats="CHEATS", guide="")
+PARENT = dict(controls="main", settings="main", cheats="main", guide="main")
+PAGE_WIDTH = dict(main=250, controls=300, settings=310, cheats=250, guide=340)
 
 
 class Menu:
@@ -43,7 +44,7 @@ class Menu:
     resume, title or quit."""
     def __init__(self, settings, can_passthrough=False, vr=True):
         self.s, self.can_pass, self.vr = settings, can_passthrough, vr
-        self.open, self.page, self.at, self.stage = False, "main", 0, None
+        self.open, self.page, self.at, self.stage, self.tab = False, "main", 0, None, 0
         self.debug, self.told = dict(health=False, ko=False, level=0, item=0, enemy=0, boss=0, speed=1), ""      # never saved: off again next time
         self.earned = False
 
@@ -66,7 +67,9 @@ class Menu:
         if self.page == "main":
             pages = [("controls", "VR CONTROLS", ""), ("settings", "VR SETTINGS", "")] if self.vr else [("settings", "SETTINGS", "")]
             if self.vr: pages.insert(0, ("input", "PLAY WITH", s["input"]))
+            pages.append(("guide", "TUTORIAL/CONTROLS", ""))
             return [("resume", "RESUME", "")] + pages + ([("cheats", "CHEATS", "")] if s["cheats"] else []) + [("title", "RETURN TO MENU", ""), ("quit", "SAVE AND EXIT", "")]
+        if self.page == "guide": return [("back", "BACK", "")]
         if self.page == "controls":
             return [("smooth_turn", "SMOOTH TURN", on("smooth_turn")), ("turn_speed", "TURN SPEED", str(s["turn_speed"]) if s["smooth_turn"] else "SNAP"),
                     ("invert_turn", "INVERT TURN", on("invert_turn")), ("teleport", "TELEPORT", fps("ON") if s["teleport"] else "OFF"),
@@ -94,8 +97,13 @@ class Menu:
         """Left/right, or a button press, on the current line."""
         key, s = self.rows()[self.at][0], self.s
         if key in ("resume", "title", "quit"): return key if pressed else None
-        if key in ("controls", "settings", "cheats"):
-            if pressed: self.page, self.at = key, 0
+        if self.page == "guide":                            # left and right turn the pages
+            if pressed: self.tab += 1
+            else: self.tab += by
+            self.tab %= len(guide.pages(self.vr))
+            return None
+        if key in ("controls", "settings", "cheats", "guide"):
+            if pressed: self.page, self.at, self.tab = key, 0, 0
             return None
         if key == "back": return self.back() if pressed else None
         if self.page == "cheats":

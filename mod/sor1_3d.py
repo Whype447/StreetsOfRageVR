@@ -5,7 +5,7 @@
 The packages start it through start.py, which also finds the game file and keeps the saves.
 
 Flat controls:  WASD move | mouse look | left/right click punch with that arm
-                Space jump | E special | Q turn around | V first/third person
+                Space jump | E special | Q turn around | V first person / third person / classic 2D
                 Enter or Esc pause menu. An Xbox controller works too."""
 import math, os, sys, time
 import pad
@@ -19,6 +19,9 @@ def find_rom():
             and os.path.getsize(os.path.join(HERE, f)) == ROM_SIZE]
     if here: return os.path.join(HERE, here[0])
     sys.exit("Put your Streets of Rage 1 ROM (.md or .bin) in this folder, or give its path")
+
+
+CLASSIC = 2                  # flat screen views: first person, third person, the original picture
 
 
 def walk(right, ahead, yaw):
@@ -54,7 +57,7 @@ def flat(game):
     def pick(what):
         if what: act_on(what, game, lambda: done.__setitem__(0, True), menu)
     view, canvas = R.Renderer(game, arm=40), R.Canvas(); view.update()
-    first, yaw, pitch, goal, swing, owed, then = True, 0.0, 0.0, 0.0, [0, 0], 0.0, time.perf_counter()
+    at, first, yaw, pitch, goal, swing, owed, then = 0, True, 0.0, 0.0, 0.0, [0, 0], 0.0, time.perf_counter()
     was = swallow = False; read = pad.screen(); before = pad.NONE
     pygame.joystick.init()
     while not done[0]:
@@ -78,7 +81,7 @@ def flat(game):
             if e.type == KEYDOWN and e.key == K_ESCAPE:
                 if game.playing: game.queue.extend([{START}] * 4 + [set()] * 4)
                 else: return
-            if e.type == KEYDOWN and e.key == K_v: first = not first
+            if e.type == KEYDOWN and e.key == K_v: at = (at + 1) % 3; first = at == 0
             if e.type == KEYDOWN and e.key == K_q: goal += math.pi
             if e.type == MOUSEMOTION and game.playing and first:
                 yaw -= e.rel[0] * .003; goal -= e.rel[0] * .003
@@ -101,7 +104,7 @@ def flat(game):
             elif tap["special"]: pick(menu.back())
             elif tap["start"]: pick("resume")
         elif game.playing:
-            if tap["view"]: first = not first
+            if tap["view"]: at = (at + 1) % 3; first = at == 0
             if first:
                 spin = p["turn"][0] * .045; yaw -= spin; goal -= spin; pitch = max(-1.2, min(1.2, pitch + p["turn"][1] * .03))
         up, down = k[K_w] or k[K_UP], k[K_s] or k[K_DOWN]
@@ -124,15 +127,17 @@ def flat(game):
         now = time.perf_counter(); owed = min(owed + (now - then) * FPS, 4); then = now
         if owed < 1 and not game.playing: time.sleep(.001)
         while owed >= 1:
-            game.step(held); view.update(game.calling); menu.watch(game, view); owed -= 1
+            game.step(held); view.update(game.calling or at == CLASSIC); menu.watch(game, view); owed -= 1
             swing = [max(0, s - 1) for s in swing]
         size = pygame.display.get_window_size()
         if min(size) > 0:
-            canvas.begin(*size); draw_flat(game, view, R, size, first and not game.demo, yaw, pitch, swing, owed, menu, settings["map"] != "OFF", settings["pickups"], settings["zoom"]); canvas.end()
+            canvas.begin(*size)
+            draw_flat(game, view, R, size, first and not game.demo, yaw, pitch, swing, owed, menu, settings["map"] != "OFF", settings["pickups"], settings["zoom"], at == CLASSIC)
+            canvas.end()
         pygame.display.flip()
 
 
-def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_map=True, show_pickups=True, zoom=100):
+def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_map=True, show_pickups=True, zoom=100, classic=False):
     import numpy as np
     from feel import Feel
     feel = getattr(view, "feel", None) or Feel(view); view.feel = feel
@@ -143,6 +148,11 @@ def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_
         s = .5 * 112 / 150 / .76 * max(1, 1.36 * h / w); now = time.perf_counter()      # the camera drifts a little, so you can see the depth
         eye = (7 * math.sin(now * .55), 2.5 * math.sin(now * .37), 0)
         view.lobby(R.frustum(-s * w / h * 2, s * w / h * 2, -s * 2, s * 2, 2, 4000) @ R.turn_y(eye[0] / 150) @ R.translate(*(-c for c in eye)), eye)
+        return
+    if classic:                                              # the original game, as it was
+        fit = min(2.0, 2.0 * w / h / 1.36)
+        view.screen(np.diag([fit * h / w, fit, 1.0, 1.0]))
+        if menu and menu.open: view.menu(np.diag([1.7 / w * h / 310, 1.7 / 310, 1e-6, 1.0]), menu)
         return
     p = game.player
     x, up, z = (a + (b - a) * t for a, b in zip(p.prev, p.pos)); z *= R.ZS

@@ -11,6 +11,7 @@ import faces, places, scenes
 import props
 import font
 import levels
+import guide
 import lobby
 import screens
 import light
@@ -1492,6 +1493,7 @@ class Renderer:
 
     def menu(self, mvp, menu):
         """Any menu page, centred, one unit per pixel."""
+        if menu.page == "guide": return self.draw_flat(mvp, guide.page(menu.tab, menu.vr), True, True)
         rows = menu.rows(); wide = menu.width; note = menu.note
         tall = 40 + len(rows) * 14 + (12 if note else 0); x, y = -wide / 2, tall / 2
         def slab(x0, y0, x1, y1, c, a=1): return [(x0, y1, 0, *c, a), (x1, y1, 0, *c, a), (x1, y0, 0, *c, a), (x0, y0, 0, *c, a)]
