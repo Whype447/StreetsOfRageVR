@@ -10,10 +10,11 @@ from xr.utils.gl import ContextObject
 from OpenGL.GL import *
 import pad
 import render as R
+import assist
 from game import *
 from feel import Feel, guard, blend
 from hands import WEAPONS as CAN_EQUIP
-from menu import Menu, act_on, load as load_settings, save as save_settings, FIRST, THIRD, THEATRE, SPAWNS, INPUTS
+from menu import Menu, act_on, load as load_settings, save as save_settings, FIRST, THIRD, THEATRE, SPAWNS, INPUTS, ASSISTS
 from sor1_3d import walk, look_side
 
 PX = 36.0            # game pixels per metre: makes Axel about 1.75 m tall
@@ -231,13 +232,15 @@ class Body:
 
 class Fist:
     """Spots a real punch: the hand moving quickly away from the head."""
-    def __init__(self): self.track, self.armed, self.pose = [], True, None
+    def __init__(self): self.track, self.armed, self.pose, self.speed = [], True, None, None
     def seen(self, now, pose, head, easy=True):
         self.pose = pose
         self.track = [s for s in self.track if now - s[0] < .06] + [(now, pose[:3, 3] - head[:3, 3])]
+        self.speed = None
         if len(self.track) < 2 or now - self.track[0][0] < .015: return False
         a, b = self.track[0], self.track[-1]
         v = (b[1] - a[1]) / (b[0] - a[0])
+        self.speed = float(v @ head[:3, 0]), float(v[1]), float(v @ head[:3, 2])
         flat = b[1] * (1, 0, 1)
         out = float(v @ flat) / (np.linalg.norm(flat) + 1e-6)
         if easy and out > PUNCH_SPEED * .35: out = math.hypot(out, .75 * float(v[1]))       # reaching up or down counts too
@@ -479,6 +482,7 @@ class Play:
         self.menu_at, self.shade, self.moving, self.aim, self.blink = np.eye(4), 0.0, False, None, 0.0
         self.cam_was = self.cam_now = (0.0, 0.0)
         self.feel = Feel(view)
+        self.punches = assist.Punches()
         self.grips, self.trail, self.mute = [False, False], [[], []], [0.0, 0.0]
         self.pointing, self.guarding, self.holding, self.hold_at = [None, None], 0.0, 0.0, [None, None]
         self.head_space = xr.create_reference_space(ctx.session, xr.ReferenceSpaceCreateInfo(
@@ -611,6 +615,13 @@ class Play:
             g.want_face = 1 if RIGHT in self.held else -1 if LEFT in self.held else g.face
         # ---- your hands: pointing, picking up, throwing, punching
         now = when / 1e9
+        # ---- combat assist: whom you look at
+        g.assist = ASSISTS.index(s["assist"]) if first and not g.demo else assist.OFF
+        if g.assist:
+            back = np.linalg.inv(self.body_room()); ahead = back[:3, :3] @ -self.head[:3, 2]
+            if not g.combo and not g.dash: g.locked = assist.looked_at(g, (back @ self.head[:, 3])[:3], ahead / (np.linalg.norm(ahead) or 1), g.locked)
+        else: g.locked = None
+        if g.combo and down["special"]: g.end_combo(False)
         if not first and (g.off or any(g.carried)): g.drop_all()       # two hands full is a first person thing
         items = g.items() if first and self.by_hand and not g.demo else []
         self.pointing = [self.pointed(hands[i], items) if hands[i] is not None and g.takes(i) else None for i in (0, 1)]
@@ -626,6 +637,10 @@ class Play:
                 elif was and not self.grips[i] and g.carried[i]:
                     g.let_go(i, self.throw_way(i)); self.mute[i] = .45           # the swing of a throw isn't a punch
             swung = hands[i] is not None and self.fists[i].seen(now, hands[i], self.head, s["big_punch"] or not first) and g.playing
+            if g.combo:                                          # your fists only answer the call
+                how = self.punches.seen(now, i, bool(swung or hit[i]), self.fists[i].speed if hands[i] is not None else None)
+                if how: self.last_fist = i; g.combo_punch(how)
+                continue
             if hit[i] and first and (g.carried[i] or self.pointing[i] is not None):       # the trigger takes, equips or eats
                 if g.use(i, self.pointing[i]): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .6, 50); self.mute[i] = .3
                 hit[i] = False
@@ -633,6 +648,7 @@ class Play:
             if hit[i]:
                 if g.playing: self.last_fist = i; g.punch(self.held, i if first else None)
                 else: g.queue.extend([{START}] * 4 + [set()] * 4)
+        if g.combo and not self.by_hand and tap["jump"]: g.combo_punch("UPPERCUT")
 
     def bearing(self):
         """Which way from where you are looking the last blow came: 0 ahead, + right."""
@@ -737,6 +753,9 @@ class Play:
             if first and self.holding > .5: glClear(GL_DEPTH_BUFFER_BIT)      # your grip is never lost inside their picture
             for i in (0, 1): self.draw_hand(see, i)
         if first:
+            if g.assist and g.playing and not g.paused and not self.menu.open:
+                room = self.body_room()
+                assist.draw(self.view, g, see @ room, (np.linalg.inv(room) @ self.head[:, 3])[:3], min(1.0, self.owed))
             if g.stunned: self.feel.hurt(lens, self.bearing())
             self.draw_note(see)
         if s["map"] == "WRIST" and self.fists[0].pose is not None:       # worn like a watch, top of the left arm

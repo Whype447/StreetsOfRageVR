@@ -7,8 +7,9 @@ FIRST, THIRD, THEATRE = 0, 1, 2
 VIEWS = ("FIRST PERSON", "3D VR", "THEATRE + TABLE")
 INPUTS = ("MOTION CONTROLS", "CONTROLLER")
 SPAWNS = ("FLAT NORMAL DISTANCE", "FPS HIGH DISTANCE")
-CHOICES = dict(passthrough=("OFF", "ON", "COLOUR KEY"), lighting=("HIGH", "LOW"), map=("HEALTH BAR", "WRIST", "OFF"), spawns=SPAWNS, input=INPUTS)
-DEFAULTS = dict(view=FIRST, smooth_turn=True, turn_speed=4, invert_turn=False, vignette=False, teleport=False, big_punch=True, input=INPUTS[0], pickups=True, zoom=100,
+ASSISTS = ("OFF", "COMBAT ASSIST", "UNINTERRUPTED COMBO")          # in the order of combat.OFF, LOCK, COMBO
+CHOICES = dict(assist=ASSISTS, passthrough=("OFF", "ON", "COLOUR KEY"), lighting=("HIGH", "LOW"), map=("HEALTH BAR", "WRIST", "OFF"), spawns=SPAWNS, input=INPUTS)
+DEFAULTS = dict(view=FIRST, smooth_turn=True, turn_speed=4, invert_turn=False, vignette=False, teleport=False, assist=ASSISTS[0], big_punch=True, input=INPUTS[0], pickups=True, zoom=100,
                 passthrough="OFF", lighting="HIGH", map="HEALTH BAR", spawns=SPAWNS[0], backtracking=True,
                 cheats=False)                                # the Cheats page: earned by finishing the game on Normal or harder
 
@@ -34,7 +35,7 @@ def save(s):
 
 TITLES = dict(main="PAUSE", controls="VR CONTROLS", settings="VR SETTINGS", cheats="CHEATS")
 PARENT = dict(controls="main", settings="main", cheats="main")
-PAGE_WIDTH = dict(main=250, controls=210, settings=310, cheats=250)
+PAGE_WIDTH = dict(main=250, controls=300, settings=310, cheats=250)
 
 
 class Menu:
@@ -68,7 +69,8 @@ class Menu:
             return [("resume", "RESUME", "")] + pages + ([("cheats", "CHEATS", "")] if s["cheats"] else []) + [("title", "RETURN TO MENU", ""), ("quit", "SAVE AND EXIT", "")]
         if self.page == "controls":
             return [("smooth_turn", "SMOOTH TURN", on("smooth_turn")), ("turn_speed", "TURN SPEED", str(s["turn_speed"]) if s["smooth_turn"] else "SNAP"),
-                    ("invert_turn", "INVERT TURN", on("invert_turn")), ("teleport", "TELEPORT", fps("ON") if s["teleport"] else "OFF"), ("back", "BACK", "")]
+                    ("invert_turn", "INVERT TURN", on("invert_turn")), ("teleport", "TELEPORT", fps("ON") if s["teleport"] else "OFF"),
+                    ("assist", "COMBAT MODE", s["assist"]), ("back", "BACK", "")]
         if self.page == "cheats":
             d = self.debug; name = lambda k: LISTS[k][d[k]][0]
             return [("health", "UNLIMITED HEALTH", "ON" if d["health"] else "OFF"), ("ko", "ONE PUNCH KO EVERYONE", "ON" if d["ko"] else "OFF"), ("speed", "MOVE SPEED", f"X{d['speed']}"), ("level", "GO TO ROUND", str(d["level"] + 1)),

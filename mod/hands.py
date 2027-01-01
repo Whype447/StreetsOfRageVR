@@ -27,6 +27,7 @@ class Hands:
         self.off, self.carried, self.swap, self.flying, self.settling = None, [None, None], None, [], {}
         self.aimed, self.stunned, self.grabbed, self.knee, self.kick = None, False, None, 0, 0
         self.hit_from, self.health_was = None, 0
+        self.reset_combat()
 
     # ---------------- what the views need to know
     @property

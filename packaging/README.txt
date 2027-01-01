@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.9.0 BETA 1 (Windows test build)
+STREETS OF RAGE VR 0.8.2 BETA 2 (Windows test build)
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -90,6 +90,15 @@ NEW IN THIS BETA: YOUR HANDS (first person, motion controllers)
   Being hit drops what you carry and the left hand's weapon.
   Vive wands and older Windows MR controllers have no grip here: their grips are
   jump and special.
+
+NEW IN BETA 2: COMBAT MODE (pause menu > VR Controls, first person only, off by default)
+  COMBAT ASSIST          Look at an enemy: white outline. A punch circle means your
+                         punch will carry you to them. Red outline: out of bounds.
+  UNINTERRUPTED COMBO    Look at an enemy: yellow circle. Land a punch, then answer
+                         each call (left, right, uppercut) within 1.5 seconds. Nothing
+                         hurts you during a combo. Miss one and combos are off for 5
+                         seconds. Playing with an Xbox controller: triggers are left
+                         and right, A is uppercut.
 
 VR CONTROLS
                       Quest, Rift, Pico,      Steam Frame             Index

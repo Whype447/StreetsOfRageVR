@@ -1,7 +1,7 @@
 """Makes the download packages. usage: build.py <mod source> <parts folder> <output folder> [windows|linux|frame ...]
 parts: dl/ (python + wheels), win/ and lin/<arch>/ (emulator core built from source), licences/"""
 import hashlib, compileall, os, re, shutil, subprocess, sys, tarfile, zipfile, glob
-SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.9.0-beta1"
+SRC, PARTS, OUT = map(os.path.abspath, sys.argv[1:4]); ME = os.path.dirname(os.path.abspath(__file__)); NAME = "Streets of Rage VR"; VERSION = "0.8.2-beta2"
 NOT_OURS = {"settings.json", "continue.sav"}
 DROP_STD = "test idlelib tkinter turtledemo ensurepip lib2to3 venv pydoc_data __phello__ turtle.py".split()
 
@@ -59,7 +59,7 @@ def windows():
     common(top, "windows_x86_64", PARTS + "/dl/win_amd64", top + "/app/python/Lib/site-packages", top + "/app/python/Lib", PARTS + "/win/genesis_plus_gx_libretro.dll")
     w = OUT + "/win/tmp"; os.makedirs(w)
     with open(w + "/r.rc", "w") as f:
-        f.write(f'''1 ICON "{ME}/icon.ico"\n1 VERSIONINFO FILEVERSION 0,9,0,0 PRODUCTVERSION 0,9,0,0 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
+        f.write(f'''1 ICON "{ME}/icon.ico"\n1 VERSIONINFO FILEVERSION 0,8,2,0 PRODUCTVERSION 0,8,2,0 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
 VALUE "FileDescription", "{NAME}" VALUE "ProductName", "{NAME}" VALUE "FileVersion", "{VERSION}" VALUE "OriginalFilename", "{NAME}.exe" END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END
 1 24 "{w}/m.xml"\n''')
     open(w + "/m.xml", "w").write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware></windowsSettings></application></assembly>')

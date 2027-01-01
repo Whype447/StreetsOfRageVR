@@ -1,6 +1,13 @@
 WHAT CHANGED, BUILD BY BUILD
 
-0.9.0 BETA 1 (Windows only, for testing)
+0.8.2 BETA 2 (Windows only, for testing)
+  New in VR Controls, first person only: Combat mode, off by default.
+  Combat assist: look at an enemy for an outline; if they are out of reach, a punch
+  circle means your punch carries you to them.
+  Uninterrupted combo: land a punch, then answer left, right and uppercut calls.
+  You can't be hurt while a combo lasts.
+
+0.8.2 BETA 1 (sent out as 0.9.0 beta 1)
   While you are hit: a faint red screen with a red bang, and your hands guard your
   face until you can attack again. In other views the red bang is over your head.
   In first person the left or right side glows, whichever is the shorter turn to

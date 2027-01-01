@@ -5,6 +5,7 @@ import collections, ctypes as C, hashlib, json, math, os, struct, sys, zlib
 import numpy as np
 import debug, font
 from hands import Hands, HURT, HOLDING
+from combat import Combat
 os.environ.setdefault("PYOPENGL_ERROR_CHECKING", "0")    # much faster drawing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -88,7 +89,7 @@ class Thing:
     __slots__ = "slot kind x ground height face hp tile pieces pos prev sure foe".split()
 
 
-class Game(Hands):
+class Game(Combat, Hands):
     VSRAM, SMASHED = VSRAM, SMASHED
     def __init__(self, rom, sound=True):
         if not os.path.exists(CORE): sys.exit("The emulator core (genesis_plus_gx_libretro) is missing from this folder")
@@ -179,6 +180,7 @@ class Game(Hands):
         """Throw a punch; first turn the character to where you are looking. hand: 0 the left, if that matters."""
         if len(self.queue) > 9 or self.paused: return
         if self.playing and self.stunned: return             # nothing doing until you have recovered
+        if self.playing and self.assisted_punch(): return
         if hand == 0: self.swing_left()
         if self.cheats["ko"] and self.playing and not self.knock: self.knock = 9
         turned = self.long_arms and self.playing and self.act not in HOLDING and self._reach()
@@ -451,6 +453,8 @@ class Game(Hands):
         elif self.mode in (MENU, SELECT): held = self._one_at_a_time(held)
         if self.mode == MENU: held = self._start_menu(held)
         elif self.rush and not self.playing: held = {START} if self.tick % 40 < 4 else set()
+        if self.dash or self.combo: held -= {LEFT, RIGHT, UP, DOWN, JUMP}
+        self._dash()
         self.pad = self.held = held
         self.core.retro_run()
         self.core.retro_serialize(self.state, len(self.state))
@@ -493,6 +497,7 @@ class Game(Hands):
             if self.lean_for <= 0: self._shift(-self.lean[0], -self.lean[1]); self.lean = 0, 0
         self.dropping = self.w(PLAYER + 0x30) >> 8 == 0x52     # falling into the street as a round starts
         self.weapon = self.wielding()                         # what you are holding
+        self._combat_tick()
         self._hands_tick()
         self.pickup = next((t for t in self.items() if t.slot == self.aimed), None) or self._near_pickup()
         self._watch_foes()
