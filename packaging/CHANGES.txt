@@ -1,5 +1,11 @@
 WHAT CHANGED, BUILD BY BUILD
 
+0.8.2 BETA 5 (Windows only, for testing)
+  Grip throws: a throwing motion as you let go now throws, even when your arm has
+  stopped before your fingers open; let go without one and it drops.
+  Round 3: some of the city's buildings stand forward of the rest.
+  Fighters: a little more depth and detail again.
+
 0.8.2 BETA 4 (Windows only, for testing)
   Uninterrupted combo: as long and as hard as the original's own punch chain (your
   punch, then three calls, which may not finish them), 1.8 seconds each, a straight

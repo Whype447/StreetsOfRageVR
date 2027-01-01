@@ -180,8 +180,14 @@ class Hands:
         self.carried[hand] = item
         return item is not None
 
+    def gripping(self, hand):
+        """Something is only gripped in this hand, even if it is in the middle of a blow with it."""
+        return bool(self.carried[hand] or self.swap and self.swap["gripped"] and self.swap["hand"] == hand)
+
     def let_go(self, hand, way=None):
         """Open the hand. way: (along the street, up it) thrown that way; None: it just drops at your feet."""
+        if self.swap and self.swap["gripped"] and self.swap["hand"] == hand:      # a throw looks like a punch: call the punch off
+            self.queue.clear(); self._swap_back()
         item = self.carried[hand]
         if not item or not self.player: return
         self.carried[hand] = None; p = self.player

@@ -70,7 +70,15 @@ class Sound:
             import pygame
             pygame.mixer.init(44100, -16, 2, 512, allowedchanges=0)
             self.mixer, self.channel = pygame.mixer, pygame.mixer.Channel(0)
+            pygame.mixer.set_reserved(1)                  # the game's own channel: nothing else may take it
         except Exception as e: print("No sound:", e)
+
+    def ding(self):
+        """A little bell, over whatever the game is playing."""
+        if not self.channel: return
+        t = np.arange(int(44100 * .7)) / 44100
+        wave = (np.sin(2 * np.pi * 1318.5 * t) + .6 * np.sin(2 * np.pi * 1976 * t) * (t > .07)) * np.exp(-6 * t) * 9000
+        self.mixer.Sound(buffer=np.repeat(wave.astype(np.int16), 2).tobytes()).play()
 
     def push(self, data):
         if not self.channel: return
@@ -267,6 +275,9 @@ class Game(Combat, Hands):
             if START in fresh: self.wants_continue = True
             return held - {START, B, SPECIAL, JUMP}
         return held
+
+    def ding(self):
+        if self.sound: self.sound.ding()
 
     def to_menu(self):
         self.began, self.paused = False, False

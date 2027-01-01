@@ -181,15 +181,19 @@ void main() {
     vec3 l;
     if (info.z < .5) {                       // muscles, folds and faces catch the light; the art keeps its own shading
         float gx = bulge(px + vec2(1., 0.)) - bulge(px - vec2(1., 0.)), gy = bulge(px + vec2(0., 1.)) - bulge(px - vec2(0., 1.));
-        n = normalize(ahead - side * gx * 2.2 + vec3(0., gy * 2.2, 0.));
+        n = normalize(ahead - side * gx * 2.8 + vec3(0., gy * 2.8, 0.));
         vec4 e = pick(px + vec2(.4, 0.)), w = pick(px - vec2(.4, 0.)), s = pick(px + vec2(0., .4)), t = pick(px - vec2(0., .4));
         vec3 around = (mix(c.rgb, e.rgb, e.a) + mix(c.rgb, w.rgb, w.a) + mix(c.rgb, s.rgb, s.a) + mix(c.rgb, t.rgb, t.a)) * .25;
-        c.rgb = clamp(c.rgb + (c.rgb - around) * .45, 0., 1.);                       // lines and folds a little crisper
+        c.rgb = clamp(c.rgb + (c.rgb - around) * .65, 0., 1.);                       // lines and folds a little crisper
         float solid_ = min(min(pick(px + vec2(.75, 0.)).a, pick(px - vec2(.75, 0.)).a), min(pick(px + vec2(0., .75)).a, pick(px - vec2(0., .75)).a));
-        c.rgb *= .80 + .20 * solid_;                                                 // and a soft edge round the shape, so it stands out
+        c.rgb *= .76 + .24 * solid_;                                                 // and a soft edge round the shape, so it stands out
+        float here = bulge(px), round_ = (bulge(px + vec2(3., 0.)) + bulge(px - vec2(3., 0.)) + bulge(px + vec2(0., 3.)) + bulge(px - vec2(0., 3.))) * .25;
+        c.rgb *= clamp(1. + (here - round_) * 1.1, .84, 1.12);                       // hollows in shade, swells catching light
+        float rim = (1. - pick(px + vec2(1.6, -1.2)).a) * solid_;
+        c.rgb = min(c.rgb * (1. + .22 * rim), vec3(1.));                             // a thin light along the upper edge
         l = lamps(p, n); l = mix(l, vec3(dot(l, vec3(.3, .5, .2))), .78);        // coloured light, but skin stays skin
         float most = max(l.r, max(l.g, l.b)); if (most > 1.0 && u_floor < 1.) l *= (1.0 + .10 * (1. - exp(-(most - 1.) * 2.))) / most;     // never washed out: the artists' own whites stay the brightest
-        l = max(l, vec3(u_floor)) * (.89 + .36 * clamp(-gx * .6 + gy * 1.0, -.6, .8));
+        l = max(l, vec3(u_floor)) * (.87 + .46 * clamp(-gx * .7 + gy * 1.1, -.6, .8));
         vec2 q = floor(px * 4.); float grain = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), seen = length(fwidth(px)) * 4.;
         c.rgb *= 1. + (grain - .5) * .10 * (1. - smoothstep(.7, 1.6, seen));       // cloth and skin up close
         c.rgb = clamp(mix(vec3(dot(c.rgb, vec3(.33))), c.rgb, 1.02), 0., 1.);
@@ -618,6 +622,26 @@ def build(level, table, bg_rows, pixels):
         if far.get("cut"):                                           # leave its flat sky out, so that ours shows behind the rooftops
             art = pixels[r0:r1, :wide]; blue = np.bincount(art[0]).argmax(); tops = [int(np.argmax((art[:, i:i + 2] != blue).any(1))) if (art[:, i:i + 2] != blue).any() else r1 - r0 for i in range(0, wide, 2)]
             flip = z > 1000
+            if far.get("pop"):                                       # some of the buildings stand forward of the rest, with sides to them
+                starts = [0]
+                for i in range(1, len(tops)):
+                    if abs(tops[i] - tops[i - 1]) >= 3 and i - starts[-1] >= 5: starts.append(i)
+                while x < x1:
+                    for n, (i, j) in enumerate(zip(starts, starts[1:] + [len(tops)])):
+                        near = z + far["pop"][n % len(far["pop"])]
+                        for c in range(i, j):
+                            top = tops[c]
+                            if top >= r1 - r0: continue
+                            a, b, h = x + c * 2 * k, x + (c * 2 + 2) * k, far["low"] + (r1 - r0 - top) * k
+                            opened += [(a, h, near, c * 2, base + r0 + top, sh), (b, h, near, c * 2 + 2, base + r0 + top, sh), (b, far["low"], near, c * 2 + 2, base + r1, sh), (a, far["low"], near, c * 2, base + r1, sh)]
+                        if near == z: continue
+                        for c, edge in ((i, i), (j - 1, j)):          # its two sides, dimmer than its front
+                            top = tops[c]
+                            if top >= r1 - r0: continue
+                            a, h = x + edge * 2 * k, far["low"] + (r1 - r0 - top) * k
+                            opened += [(a, h, z, c * 2, base + r0 + top, .9), (a, h, near, c * 2 + 2, base + r0 + top, .9), (a, far["low"], near, c * 2 + 2, base + r1, .9), (a, far["low"], z, c * 2, base + r1, .9)]
+                    x += wide * k
+                continue
             while x < x1:
                 for i, top in enumerate(tops):
                     if top < r1 - r0:
@@ -1205,7 +1229,7 @@ class Renderer:
             if cell is None: continue
             H, W = im.shape; dx, top = x0 + cx - t.x, t.ground - (y0 + cy)
             flash = t.kind in solid.EFFECT and not me
-            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .84, BULGE * .58) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE * 1.18, BULGE * .72), fade, t.kind == 0x0E or t.kind == 0x49, t.kind == 0x49))
+            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .94, BULGE * .66) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE * 1.32, BULGE * .82), fade, t.kind == 0x0E or t.kind == 0x49, t.kind == 0x49))
             if flash: continue
             if not behind: shade.append(((at[0], 0, at[2] / ZS), 15, .55 * fade * max(.3, 1 - t.height / 160), me))
         for f in g.flying:                                    # what you threw, turning over as it goes

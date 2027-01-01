@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.2 BETA 4 (Windows test build)
+STREETS OF RAGE VR 0.8.2 BETA 5 (Windows test build)
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.

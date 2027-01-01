@@ -176,7 +176,7 @@ ROUND3 = dict(
     wall=[(0, 144), (END, 144)], front=[(0, KERB), (END, KERB)], road=KERB, reach=(161, 216), art_top=32,
     blocks=[(0, END, 0, 8, 0)], boxes=[], far_side=[], caps=[], roofs=(), across=(-1300, END + 1300), rails=[], city=(), scene="beach",
     open=[(0, END, 8)], palms=PALMS3, posts=LAMPS3, huts=(1130, 2700, 4180), pier=3000,
-    beyond=dict(rows=(32, 97), z=-640, size=4.2, low=0, span=(-1900, END + 1900), cut=True),
+    beyond=dict(rows=(32, 97), z=-640, size=4.2, low=0, span=(-1900, END + 1900), cut=True, pop=(0, 80, 35, 120, 0, 60, 100)),
     sea=dict(y=1.2, shore=414), rain=True, hide=(0x4E,), lit_to=984,
     lamps=[(x, 140, 262 + s * 17, 0, -1, 0, 1, .82, .52, 15000) for x in LAMPS3 for s in (-1, 1)] + [(x, 330, 560, 0, 0, -1, .55, .68, 1, 5200) for x in range(0, END, 420)],
     light="round3", ambient=(.44, .47, .58), gain=2.1, gloss=.27, ground=(.36, .28, .28), walls=(.10, .14, .14),

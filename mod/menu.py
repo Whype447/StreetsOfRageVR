@@ -39,6 +39,32 @@ PARENT = dict(controls="main", settings="main", cheats="main", guide="main")
 PAGE_WIDTH = dict(main=250, controls=300, settings=310, cheats=250, guide=340)
 
 
+class Code:
+    """A run of presses that opens the Cheats page for one playthrough, for testing."""
+    RUN = ["up", "up", "down", "down", "left", "right", "rt", "lt"]
+
+    def __init__(self): self.last, self.held = [], {}
+
+    def press(self, name):
+        """True when that press completes the run."""
+        self.last = (self.last + [name])[-len(self.RUN):]
+        if self.last != self.RUN: return False
+        self.last = []
+        return True
+
+    def stick(self, which, x, y):
+        """A stick or d-pad counts once each time it is pushed out from the middle."""
+        if max(abs(x), abs(y)) < .35: self.held[which] = False; return False
+        if self.held.get(which) or max(abs(x), abs(y)) < .65: return False
+        self.held[which] = True
+        return self.press(("up" if y > 0 else "down") if abs(y) >= abs(x) else "right" if x > 0 else "left")
+
+    @property
+    def near(self):
+        """Only the triggers are left: they mustn't press anything in the menu."""
+        return any(self.last[-n:] == self.RUN[:n] for n in (6, 7))
+
+
 class Menu:
     """Pages of lines. Choosing something returns a word for the game to act on:
     resume, title or quit."""
@@ -47,6 +73,15 @@ class Menu:
         self.open, self.page, self.at, self.stage, self.tab = False, "main", 0, None, 0
         self.debug, self.told = dict(health=False, ko=False, level=0, item=0, enemy=0, boss=0, speed=1), ""      # never saved: off again next time
         self.earned = False
+        self.code, self.secret, self.played = Code(), False, False
+
+    def unlock(self, game): self.secret, self.played = True, False; game.ding()
+
+    def lock(self):
+        """That playthrough is over: Cheats goes away again, unless it has been earned."""
+        if not self.secret: return
+        self.secret = False
+        if not self.s["cheats"]: self.debug.update(health=False, ko=False, speed=1)
 
     def show(self, page="main", stage=None): self.open, self.page, self.at, self.stage, self.told = True, page, 0, stage, ""; self.debug["level"] = (stage or 1) - 1
     def hide(self): self.open = False
@@ -68,7 +103,7 @@ class Menu:
             pages = [("controls", "VR CONTROLS", ""), ("settings", "VR SETTINGS", "")] if self.vr else [("settings", "SETTINGS", "")]
             if self.vr: pages.insert(0, ("input", "PLAY WITH", s["input"]))
             pages.append(("guide", "TUTORIAL/CONTROLS", ""))
-            return [("resume", "RESUME", "")] + pages + ([("cheats", "CHEATS", "")] if s["cheats"] else []) + [("title", "RETURN TO MENU", ""), ("quit", "SAVE AND EXIT", "")]
+            return [("resume", "RESUME", "")] + pages + ([("cheats", "CHEATS", "")] if s["cheats"] or self.secret else []) + [("title", "RETURN TO MENU", ""), ("quit", "SAVE AND EXIT", "")]
         if self.page == "guide": return [("back", "BACK", "")]
         if self.page == "controls":
             return [("smooth_turn", "SMOOTH TURN", on("smooth_turn")), ("turn_speed", "TURN SPEED", str(s["turn_speed"]) if s["smooth_turn"] else "SNAP"),
@@ -85,7 +120,10 @@ class Menu:
 
     def watch(self, game, view):
         """Finishing the game on Normal or harder unlocks the cheats, for good. The news comes as the credits begin."""
-        from game import CREDITS
+        from game import CREDITS, MENU
+        if self.secret:
+            if game.playing: self.played = True
+            elif self.played and game.mode < MENU: self.lock()     # back at the title
         if game.beaten is not None:
             if game.beaten >= 1 and not self.s["cheats"]: self.s["cheats"] = self.earned = True; save(self.s)
             game.beaten = None
@@ -142,7 +180,9 @@ def act_on(choice, game, quit_now, menu=None):
     if choice and choice.startswith("add "):                # stays in the menu, so you can ask for more
         kind = choice[4:]; game.wanted.append(LISTS[kind][menu.debug[kind]][1]); return False
     if choice == "level": game.jump = menu.debug["level"]
-    if choice == "title": game.to_menu()
+    if choice == "title":
+        game.to_menu()
+        if menu: menu.lock()
     elif choice in ("resume", "level"): game.queue.clear(); game.queue.extend([{START}] * 4 + [set()] * 2)
     elif choice == "quit": quit_now()
     return choice is not None

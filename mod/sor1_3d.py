@@ -68,6 +68,10 @@ def flat(game):
         view.fancy = settings["lighting"] == "HIGH"
         for e in pygame.event.get():
             if e.type == QUIT: return
+            guarded = menu.code.near
+            way_ = {K_w: "up", K_UP: "up", K_s: "down", K_DOWN: "down", K_a: "left", K_LEFT: "left", K_d: "right", K_RIGHT: "right"}.get(e.key) if e.type == KEYDOWN else \
+                {3: "rt", 1: "lt"}.get(e.button) if e.type == MOUSEBUTTONDOWN else None
+            if way_ and menu.code.press(way_): menu.unlock(game)
             if menu.open:
                 if e.type == KEYDOWN:
                     if e.key in (K_w, K_UP): menu.move(-1)
@@ -76,7 +80,7 @@ def flat(game):
                     elif e.key in (K_d, K_RIGHT): menu.change(1)
                     elif e.key in (K_RETURN, K_SPACE): pick(menu.change(1, pressed=True))
                     elif e.key == K_ESCAPE: pick(menu.back())
-                elif e.type == MOUSEBUTTONDOWN and e.button == 1: pick(menu.change(1, pressed=True))
+                elif e.type == MOUSEBUTTONDOWN and e.button == 1 and not guarded: pick(menu.change(1, pressed=True))
                 continue
             if e.type == KEYDOWN and e.key == K_ESCAPE:
                 if game.playing: game.queue.extend([{START}] * 4 + [set()] * 4)
@@ -97,6 +101,8 @@ def flat(game):
         k = pygame.key.get_pressed()
         p = read() if pygame.key.get_focused() else pad.NONE; tap = {n: v and not before[n] for n, v in p.items() if type(v) is bool}
         nudge = lambda q: (abs(q[1]) > .6 and "y") or (abs(q[0]) > .6 and "x"); way, wayed = nudge(p["move"]), nudge(before["move"]); before = p
+        entered = [menu.code.stick("pad", *p["move"]), tap["punch_r"] and menu.code.press("rt"), tap["punch_l"] and menu.code.press("lt")]
+        if any(entered): menu.unlock(game)
         if menu.open:
             if way == "y" != wayed: menu.move(-1 if p["move"][1] > 0 else 1)
             if way == "x" != wayed: menu.change(1 if p["move"][0] > 0 else -1)

@@ -25,6 +25,7 @@ HAND = .76           # size of your fists in first person; lower = smaller
 DEAD = .2                 # stick movement ignored around the middle
 KEY = (255, 0, 255)       # COLOUR KEY passthrough: set the same colour in Virtual Desktop or Steam Link
 TABLE = 430.0             # game pixels per metre on the tabletop
+THROWN = .9               # metres a second across the floor: a hand opening faster than this throws
 RATE_EXT = "XR_FB_display_refresh_rate"
 RATE = float(os.environ.get("SOR_RATE", 0))    # pictures a second to ask for; 0 = as the headset is set
 BASE = float(os.environ.get("SOR_BASE", 0))    # dots per eye, each way, to draw at most; 0 = as many as the headset asks for
@@ -484,7 +485,7 @@ class Play:
         self.cam_was = self.cam_now = (0.0, 0.0)
         self.feel = Feel(view)
         self.punches = assist.Punches()
-        self.grips, self.trail, self.mute = [False, False], [[], []], [0.0, 0.0]
+        self.grips, self.trail, self.mute, self.wants = [False, False], [[], []], [0.0, 0.0], [False, False]
         self.pointing, self.guarding, self.holding, self.hold_at = [None, None], 0.0, 0.0, [None, None]
         self.head_space = xr.create_reference_space(ctx.session, xr.ReferenceSpaceCreateInfo(
             reference_space_type=xr.ReferenceSpaceType.VIEW))
@@ -582,9 +583,12 @@ class Play:
         self.by_hand = s["input"] == INPUTS[0]
         if not self.by_hand: hands = [None, None]            # playing with a controller: no hands, buttons only
         for i in (0, 1): self.fists[i].pose = hands[i]
+        code = menu.code
+        entered = [code.stick("move", *move), code.stick("turn", *turn), hit[1] and code.press("rt"), hit[0] and code.press("lt")]
+        if any(entered): menu.unlock(g)
         if tap["recentre"]: self.body.recentre(self.head, g.face if g.playing else 1); self.panel = None
         if tap["view"] and g.playing: s["view"] = (s["view"] + 1) % 3; save_settings(s)
-        if menu.open: self.use_menu(move, turn, tap, any(hit)); return
+        if menu.open: self.use_menu(move, turn, tap, any(hit) and not code.near and not any(entered)); return
         if self.wait_release:                                # a button that closed the menu must not also jump
             if any(down.values()) or any(squeeze): return
             self.wait_release = False
@@ -629,13 +633,16 @@ class Play:
         g.aimed = self.pointing[1] if self.pointing[1] is not None else self.pointing[0]
         for i in (0, 1):
             self.mute[i] = max(0.0, self.mute[i] - self.dt)
-            if hands[i] is not None: self.trail[i] = ([q for q in self.trail[i] if now - q[0] < .12] or self.trail[i][-1:]) + [(now, hands[i][:3, 3].copy())]     # never fewer than two, however slow the frames
+            if hands[i] is not None: self.trail[i] = ([q for q in self.trail[i] if now - q[0] < .3] or self.trail[i][-1:]) + [(now, hands[i][:3, 3].copy())]     # never fewer than two, however slow the frames
             was, self.grips[i] = self.grips[i], bool(grips[i])
             if first and self.by_hand:
-                if self.grips[i] and not was:
+                if self.grips[i] and not was: self.wants[i] = True
+                if not self.grips[i]: self.wants[i] = False
+                if self.wants[i]:                        # still squeezed: tried until your fighter is free to take it
                     aim = self.pointing[i] if self.pointing[i] is not None else g.pickup.slot if g.pickup else None
-                    if aim is not None and g.grip(i, aim) or g.loosen(i): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .5, 40)
-                elif not self.grips[i] and g.carried[i]:               # even if it opened in the middle of a swing
+                    if aim is not None and g.grip(i, aim) or g.loosen(i): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .5, 40); self.wants[i] = False
+                    elif g.gripping(i): self.wants[i] = False
+                elif was and not self.grips[i] and g.gripping(i):
                     g.let_go(i, self.throw_way(i)); self.mute[i] = .45           # the swing of a throw isn't a punch
             swung = hands[i] is not None and self.fists[i].seen(now, hands[i], self.head, s["big_punch"] or not first) and g.playing
             if g.combo:                                          # your fists only answer the call, or guard
@@ -684,13 +691,20 @@ class Play:
         return best[1] if best else None
 
     def throw_way(self, i):
-        """Which way the hand was moving when it opened, in the game's street. None: it wasn't a throw."""
+        """Which way the hand was moving as it opened, in the game's street. None: it wasn't a throw, so it drops.
+        The fastest stretch of the last third of a second counts: by the time the grip reads as open,
+        your arm has usually stopped."""
         trail = self.trail[i]
-        if len(trail) < 2 or not .005 < trail[-1][0] - trail[0][0] < .5 or not self.g.player: return None
-        v = (trail[-1][1] - trail[0][1]) / (trail[-1][0] - trail[0][0])
-        if np.linalg.norm(v * (1, 0, 1)) < .9: return None
+        if len(trail) < 2 or not self.g.player: return None
+        best, speed = None, THROWN
+        for n, (t0, a) in enumerate(trail):
+            later = next(((t1, b) for t1, b in trail[n + 1:] if t1 - t0 >= .04), None)      # long enough that a jitter isn't a fling
+            if not later or later[0] - t0 > .25: continue
+            v = (later[1] - a) / (later[0] - t0); flat = float(np.linalg.norm(v * (1, 0, 1)))
+            if flat > speed: best, speed = v, flat
+        if best is None: return None
         turn = self.body_room()[:3, :3] * PX
-        way = turn.T @ v
+        way = turn.T @ best
         return float(way[0]), float(way[2])
 
     def take_hold(self, e):
