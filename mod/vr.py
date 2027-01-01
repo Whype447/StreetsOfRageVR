@@ -11,6 +11,7 @@ from OpenGL.GL import *
 import pad
 import render as R
 import assist
+from combat import ANSWER
 import guide
 from game import *
 from feel import Feel, guard, blend
@@ -634,7 +635,10 @@ class Play:
             back = np.linalg.inv(self.body_room()); ahead = back[:3, :3] @ -self.head[:3, 2]
             if not g.combo and not g.dash: g.locked = assist.looked_at(g, (back @ self.head[:, 3])[:3], ahead / (np.linalg.norm(ahead) or 1), g.locked)
         else: g.locked = None
-        if g.combo and down["special"]: g.end_combo(False)
+        if g.combo and g.combo["block"]:                     # do anything but guard and the blow lands
+            acted = down["special"] or tap["jump"] or max(abs(move[0]), abs(move[1])) > .6 or first and self.by_hand and any(q and not w for q, w in zip(grips, self.grips)) or self.by_hand and any(hit)
+            if acted: g.fail_block()
+        elif g.combo and down["special"]: g.end_combo(False)
         if not first and (g.off or any(g.carried)): g.drop_all()       # two hands full is a first person thing
         items = g.items() if first and self.by_hand and not g.demo else []
         self.pointing = [self.pointed(hands[i], items) if hands[i] is not None and g.takes(i) else None for i in (0, 1)]
@@ -655,7 +659,9 @@ class Play:
             swung = hands[i] is not None and self.fists[i].seen(now, hands[i], self.head, s["big_punch"] or not first) and g.playing
             if g.combo:                                          # your fists only answer the call, or guard
                 c = g.combo
-                if c["block"]: continue
+                if c["block"]:                               # a straight punch thrown instead of a guard lets it in, too
+                    if self.by_hand and c["block"]["until"] - g.tick < ANSWER - 24 and not assist.guarding(self.head, hands) and self.punches.seen(now, i, self.fists[i].speed if hands[i] is not None else None, "UPPERCUT") == "STRAIGHT": g.fail_block()
+                    continue
                 if self.by_hand:
                     how = self.punches.seen(now, i, self.fists[i].speed if hands[i] is not None else None, c["call"])
                     if hit[i] and c["call"] == "STRAIGHT": how = "STRAIGHT"          # a trigger will do for a straight one
@@ -797,13 +803,14 @@ class Play:
             if g.assist and g.playing and not g.paused and not self.menu.open:
                 room = self.body_room()
                 assist.draw(self.view, g, see @ room, (np.linalg.inv(room) @ self.head[:, 3])[:3], min(1.0, self.owed))
-                if g.combo: assist.draw_calls(self.view, g, see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.08, -1.1) @ R.scale(.0023))
+                if g.combo or g.tick - g.failed < 75: assist.draw_calls(self.view, g, see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.08, -1.1) @ R.scale(.0023))
             if g.stunned: self.feel.hurt(lens, self.bearing())
             self.draw_note(see)
         if s["map"] == "WRIST" and self.fists[0].pose is not None:       # worn like a watch, top of the left arm
             watch = see @ self.fists[0].pose @ R.scale(HAND / PX) @ R.translate(0, 1.75, 6.9) @ R.turn_x(-math.pi / 2)
             strap = []; R.box(strap, -2.0, 2.0, -1.4, 1.4, -.30, -.05, (.05, .05, .07)); R.box(strap, -1.65, 1.65, -.9, .9, -3.4, -.3, (.10, .10, .13))
             view.draw_flat(watch, strap); view.radar(watch, 3.3, self.map_yaw(), on_top=False)
+            if first and g.cooldown: assist.waiting(view, g, watch @ R.translate(0, -4.9, 0), 1.3)
         if self.shade > .02: view.vignette(lens, self.shade)
         if self.blink > .02: view.vignette(lens, min(1.0, self.blink), True)
         if self.menu.open: view.menu(see @ self.menu_at @ R.scale(1.25 / 310), self.menu)
@@ -814,7 +821,7 @@ class Play:
         first = self.set["view"] == FIRST and not g.demo; p = g.player
         x, up, z = (a + (b - a) * t for a, b in zip(p.prev, p.pos)); z *= R.ZS
         if first: room = self.body.to_room(x, 0 if g.dropping else up, z)
-        else: far = self.set["zoom"] / 80; room = (self.body.ahead() @ R.translate(0, -1.3 * far, -3.3 * far) @ R.scale(1 / PX) @ R.translate(-x, -R.EYE, -z))
+        else: far = self.set["zoom"] / 80; room = (self.body.ahead() @ R.translate(0, -1.3 * far, -3.3 * far) @ R.scale(1 / PX) @ R.translate(-g.side_x(t), -R.EYE, -z))
         eye_at = (np.linalg.inv(room) @ cam[:, 3])[:3]
         view.scene(see @ room, eye_at, t, not first)
         if g.stunned and not first: self.feel.hurt_over(see @ room, eye_at, (x, up + 82, z))
@@ -826,6 +833,7 @@ class Play:
         up = self.set["map"] == "HEALTH BAR" or self.set["map"] == "WRIST" and not self.by_hand
         if self.set["pickups"]: view.item(panel @ R.translate(106 if up else 36, -74, 0), 20)
         if up: view.radar(panel @ R.translate(48, -84, 0), 34, self.map_yaw())
+        if up and first and g.cooldown: assist.waiting(view, g, panel @ R.translate(48, -140, 0), 14)
 
     def draw_hand(self, see, i):
         """Where you hold it; or up in front of your face while hit, or on whoever you have hold of."""

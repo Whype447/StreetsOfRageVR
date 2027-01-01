@@ -92,7 +92,7 @@ def sky(kind):
     """The whole way round, once: a quarter of the way along is straight out to sea (towards you), three
     quarters is the city side. The bottom part is the haze that the water fades into."""
     W, H = 2048, 256; rng = np.random.default_rng(5); img = np.zeros((H, W, 4), np.uint8); img[..., 3] = 255
-    line = int((620 - HORIZON) / 680 * H); top, low, haze = (np.array(c) for c in (((3, 4, 20), (14, 20, 48), HAZE[kind]) if kind == "beach" else ((9, 2, 8), (58, 8, 8), HAZE[kind]) if kind == "ship" else ((3, 3, 18), (30, 20, 36), HAZE[kind])))
+    line = int((620 - HORIZON) / 680 * H); top, low, haze = (np.array(c) for c in (((3, 4, 20), (14, 20, 48), HAZE[kind]) if kind == "beach" else ((6, 1, 5), (38, 6, 6), HAZE[kind]) if kind == "ship" else ((3, 3, 18), (30, 20, 36), HAZE[kind])))
     for y in range(H): k = min(1.0, y / line) ** 2.4; img[y, :, :3] = haze if y >= line else top + (low - top) * k
     for y in range(max(0, line - 14), line): img[y, :, :3] = img[y, :, :3] + (haze - img[y, :, :3].astype(float)) * ((y - line + 14) / 14) ** 2
     for _ in range(900):
@@ -116,7 +116,7 @@ def sky(kind):
                 x += w + int(rng.integers(-2, 7))
     return img
 
-HAZE = dict(beach=(10, 16, 34), bridge=(14, 12, 24), ship=(40, 9, 8), tower=(14, 16, 36))
+HAZE = dict(beach=(10, 16, 34), bridge=(14, 12, 24), ship=(28, 6, 6), tower=(14, 16, 36))
 MOON = dict(beach=(math.tau * .165, 96), bridge=(math.tau * .10, 84), ship=(math.tau * .93, 80), tower=(math.tau * .60, 70))
 
 

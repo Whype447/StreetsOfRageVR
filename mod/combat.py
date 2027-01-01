@@ -28,7 +28,7 @@ class Combat:
 
     def reset_combat(self):
         self.locked, self.dash, self.watch, self.combo, self.cooldown, self.struck = None, None, None, None, 0, None
-        self.safe, self.whole = 0, None
+        self.safe, self.whole, self.calm, self.failed = 0, None, None, -999
 
     def foe(self, slot):
         return next((t for t in self.things if t.slot == slot and t.foe and t.pieces and 0 <= t.hp < 0x400), None)
@@ -56,8 +56,17 @@ class Combat:
             if self.lock_state(t) != "far" or not self._free() or self.queue: return False
             self.dash = dict(slot=t.slot, n=0, x=self.player.x, ground=self.player.ground)
             return True
-        if not self.cooldown and t.kind in FINISHABLE: self.watch = dict(slot=t.slot, hp=t.hp, until=self.tick + 45, hit=None)
+        if self.cooldown or t.kind not in FINISHABLE: return False
+        self.watch = dict(slot=t.slot, hp=t.hp, until=self.tick + 45, hit=None)
+        if self.lock_state(t) == "far" and self.combo_reach(t) and self._free() and not self.queue:       # a step in, and the punch with it
+            self.dash = dict(slot=t.slot, n=0, x=self.player.x, ground=self.player.ground)
+            return True
         return False
+
+    def combo_reach(self, t):
+        """Twice as far as a plain punch reaches: near enough to start a combo from."""
+        near = (62, 36) if self.long_arms else (40, 10)
+        return abs(t.x - self.player.x) <= near[0] * 2 and abs(t.ground - self.player.ground) <= near[1] * 2
 
     def _dash(self):
         """Before the game's tick: carry you a step towards them, and punch on arriving."""
@@ -87,8 +96,12 @@ class Combat:
     def _begin(self, t, step):
         """step: how many blows of the chain have landed already."""
         self.queue.clear()
+        mine = None
+        if self.calm and self.act not in HURT:               # how you stood a moment ago, so that a blow is caught even before you have drawn your fist back
+            mine = list(self.calm); mine[0x32 // 2] = self.w(PLAYER + 0x32)
+            for a in (0x10, 0x12, 0x14, 0x16): mine[a // 2] = self.w(PLAYER + a)
         words = self._face_off(t)
-        self.combo = dict(slot=t.slot, kind=t.kind, hp=t.hp, words=words, call=random.choice(CALLS), until=self.tick + ANSWER, mine=None, step=step, block=None)
+        self.combo = dict(slot=t.slot, kind=t.kind, hp=t.hp, words=words, call=random.choice(CALLS), until=self.tick + ANSWER, mine=mine, step=step, block=None, stood=False)
 
     def _face_off(self, t):
         """Where they are held: a comfortable way from you, in the same direction as before, so they stay in
@@ -136,13 +149,17 @@ class Combat:
         if not c: return
         if self.w(c["slot"]) >> 8 == c["kind"]:
             self._set(c["slot"] + 0x32, c["hp"]); self._set(c["slot"] + 0x50, 0x0100 | self.w(c["slot"] + 0x50) & 255)
-        if lost: self.cooldown = PAUSE
+        if lost: self.cooldown, self.failed = PAUSE, self.tick
 
     def blocked(self):
         """Your guard went up in time."""
         c = self.combo
         if not c or not c["block"]: return
         c["block"], c["until"], self.safe = None, self.tick + ANSWER, self.tick + SAFE
+
+    def fail_block(self):
+        """Anything but holding your guard up while a blow is held back lets it land."""
+        if self.combo and self.combo["block"]: self._hit_home()
 
     def _hit_home(self):
         """No guard in time: the blow that was held back lands."""
@@ -184,9 +201,15 @@ class Combat:
                     if self.w(PLAYER + i * 2) != v: self._set(PLAYER + i * 2, v)
                 self.hurt = 0
             elif self.act not in HURT: self.whole = self._words(PLAYER)
-        guarded = c and c["mine"] is not None
-        if c and c["mine"] is None and self.act in STANDING: c["mine"] = self._words(PLAYER)
-        if guarded and (self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(c["mine"][0x32 // 2])):         # someone has had a go at you
+        if self.act in STANDING: self.calm = self._words(PLAYER)
+        hit = False
+        if c:
+            if c["mine"] is not None:                        # a fist, a blade, a thrown thing or a hand that takes hold of you
+                hit = self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(c["mine"][0x32 // 2]) or c["stood"] and self.act not in STANDING
+            if self.act in STANDING:
+                if c["mine"] is None: c["mine"] = self._words(PLAYER)
+                c["stood"] = True
+        if hit:                                              # someone has had a go at you
             if not c["block"] and self.tick >= self.safe: c["block"] = dict(until=self.tick + ANSWER, words=self._words(PLAYER))
             for i, v in enumerate(c["mine"]):                # held back while you answer
                 if self.w(PLAYER + i * 2) != v: self._set(PLAYER + i * 2, v)

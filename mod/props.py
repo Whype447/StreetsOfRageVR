@@ -293,15 +293,30 @@ def measure(kind, im, pal):
         t = (p - m) @ u; a, b = m + u * t.min(), m + u * t.max(); off = (p - m) @ np.array((-u[1], u[0])); side = 1 if off[t > t.max() - 5].mean() > 0 else -1
     return a, b, side
 
+_made = {}                                                   # shaping a thing point by point is too slow to do every frame on a headset
+def _once(key, make):
+    if key not in _made: _made[key] = make()
+    r = _made[key]
+    return None if r is None else r.copy()
+
+
 def wielded(atlas, kind, grip, tip, side=1):
     """A weapon in someone's hand, laid exactly over the original picture. Points are across, up."""
-    d = tip - grip; n = float(np.hypot(*d)); k = n / LONG[kind]; ux, uy = d / max(n, .01); flip = kind in (0x09, BROKEN); out = []
-    for pts, *rest in MAKERS[kind]():
-        out.append(([(grip[0] + ux * q * k + uy * x * k * side, grip[1] + uy * q * k - ux * x * k * side, z * k + 3) for x, y, z in pts for q in ((LONG[0x09] - y if flip else y),)], *rest))
-    return _rows(atlas, out)
+    d = tip - grip; n = float(np.hypot(*d)); k = n / LONG[kind]; ux, uy = d / max(n, .01); flip = kind in (0x09, BROKEN)
+    out = _once(("laid", atlas, kind), lambda: _rows(atlas, MAKERS[kind]()))
+    for at, here in ((0, 1),) + (((3, 0),) if atlas is None else ()):     # the points, then for glass where the surface looks
+        x, y, z = (out[:, at + i].astype(np.float64) for i in range(3))
+        q = LONG[0x09] * here - y if flip else y
+        out[:, at] = grip[0] * here + ux * q * k + uy * x * k * side
+        out[:, at + 1] = grip[1] * here + uy * q * k - ux * x * k * side
+        out[:, at + 2] = z * k + 3 * here
+    return out
 
 
 def badge(atlas, kind):
+    return _once(("badge", atlas, kind), lambda: _badge(atlas, kind))
+
+def _badge(atlas, kind):
     """The thing seen from the front and a little above, filling -.7 to .7, furthest faces first."""
     if kind not in WEAPONS | FOOD | {BROKEN}: return None
     faces = MAKERS[kind](); a, b, lean = .5, .35, {0x0C: 0, 0x09: .45, BROKEN: .45}.get(kind, .8) if kind not in FOOD else 0
@@ -340,10 +355,13 @@ def drip(atlas, stage, up):
 
 
 def shape(atlas, kind, whole):
+    return _once(("stood", atlas, kind), lambda: _shape(atlas, kind)) if whole else None
+
+def _shape(atlas, kind):
     """Ready rows (x, y, z, u, v, shade) for one thing standing or lying in the street, or None to use
     the original picture."""
     make = MAKERS.get(kind)
-    if make is None or not whole: return None
+    if make is None: return None
     faces = make()
     if kind in WEAPONS or kind == BROKEN: k = REAL[kind] / LONG[kind] * ITEM; faces = move(faces, k=k, tilt=math.radians(-84), turn=.45, dy=(3.9 if kind in (0x09, BROKEN) else 3) * k, dx=-REAL[kind] / 2 * ITEM)
     elif kind in FOOD: faces = move(faces, k=REAL[kind] * ITEM, turn=.3)

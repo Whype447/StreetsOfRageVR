@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.2
+STREETS OF RAGE VR 0.8.2.1
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -18,7 +18,7 @@ WINDOWS
   Choose "More info", then "Run anyway". It only asks the first time.
 
 LINUX PC (64-bit, with SteamVR or Monado)
-  1  Extract Streets-of-Rage-VR-0.8.2-Linux.tar.gz.
+  1  Extract Streets-of-Rage-VR-0.8.2.1-Linux.tar.gz.
   2  Put your game file in the extracted folder.
   3  Start SteamVR, then double-click streets-of-rage-vr.sh and choose Execute/Run.
      In a terminal:   ./streets-of-rage-vr.sh          (add --flat for the normal screen)
@@ -29,9 +29,9 @@ LINUX PC (64-bit, with SteamVR or Monado)
 
 STEAM FRAME, WITHOUT A PC
   1  On the headset open the dashboard, choose + (Launch Program), then Desktop.
-  2  Get Streets-of-Rage-VR-0.8.2-Steam-Frame and your game file onto it, for example with
+  2  Get Streets-of-Rage-VR-0.8.2.1-Steam-Frame and your game file onto it, for example with
      its web browser. Leave both in Downloads. There is nothing to unpack.
-  3  Double-click Streets-of-Rage-VR-0.8.2-Steam-Frame, then choose Execute and Continue.
+  3  Double-click Streets-of-Rage-VR-0.8.2.1-Steam-Frame, then choose Execute and Continue.
      It finds the game file by itself, and remembers it.
   4  Choose "Add to Steam". From then on, start it from your Steam library, under
      Non-Steam, without the desktop.
@@ -43,7 +43,7 @@ STEAM FRAME, WITHOUT A PC
   version.
 
 QUEST, WITHOUT A PC
-  Get Streets-of-Rage-VR-0.8.2-Quest.apk from the Releases page on GitHub. It runs
+  Get Streets-of-Rage-VR-0.8.2.1-Quest.apk from the Releases page on GitHub. It runs
   well on Quest 3; Quest 2, 3S and Pro haven't been tried. The steps are on the front page
   there. This download needs a PC, over Virtual Desktop, Steam Link or Meta Horizon Link.
 

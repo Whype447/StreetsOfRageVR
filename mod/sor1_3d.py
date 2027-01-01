@@ -183,7 +183,7 @@ def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_
                 v = R.turn_y(-(yaw - math.pi / 2))[:3, :3] @ (game.hit_from[0], 0, game.hit_from[1] * R.ZS); bearing = math.atan2(v[0], -v[2])
             feel.hurt(lens(75) @ R.scale(30), bearing)
     else:
-        eye = (x + 10, 160, max(216 * R.ZS + 190, z + 262))     # backs away as you walk towards it, so your feet stay in the picture
+        eye = (game.side_x(t), 160, max(216 * R.ZS + 190, z + 262))     # stops where the original does; backs away as you walk towards it, so your feet stay in the picture
         mvp = lens(math.degrees(2 * math.atan(math.tan(math.radians(23)) * zoom / 80))) @ R.turn_x(.24) @ R.translate(*(-c for c in eye)); view.scene(mvp, eye, t, True)
         if show_pickups: view.pickup(mvp)
         if game.stunned: feel.hurt_over(mvp, eye, (x, up + 82, z))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2.1 (1 January 2027)
+
+- Quest: fixed a crash on the first hit of an enemy.
+- Quest: fixed a likely cause of stuttering after the second phone booth.
+- Boat level: enemies hiding overboard no longer show through the floor, darker sky, tidier sea.
+- 3rd person: the camera stays put wherever the original's screen locks.
+- Continue is gone once all your continues are used up.
+- Combo & Block: says when you lose a combo, with a timer by the map until you can start another.
+- Combo & Block: start a combo from twice as far.
+- Combo & Block: blows and thrown weapons ask for a block, and doing anything else fails it.
+- The version number is on the intro screen.
+
 ## 0.8.2 (1 January 2027)
 
 **Choose how you fight** (first person VR, asked before your first game)

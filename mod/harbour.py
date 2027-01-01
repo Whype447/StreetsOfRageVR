@@ -126,7 +126,7 @@ def pictures(a):
 
 # ---------------- the shore itself
 def build(k, deep, x0, x1):
-    q, to = k.quad, k.always; rng = random.Random(505); LIT = 1.6; NEAR, BACK = -1500, -2350          # LIT: glows by itself
+    q, to = k.quad, k.always; rng = random.Random(505); LIT = .85; NEAR, BACK = -1500, -2350          # LIT: glows by itself
     def face(a, b, y0, y1, z, name, tall=None):
         """One wall, facing the ship; the picture is stretched to fit, in whole repeats."""
         w, h = k.size(name); tall = tall or (y1 - y0); q(to, [(a, y1, z), (b, y1, z), (b, y0, z), (a, y0, z)], name, LIT)

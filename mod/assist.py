@@ -4,7 +4,7 @@ import math
 import numpy as np
 import solid
 from render import ZS, translate, turn_y
-from combat import OFF, LOCK, COMBO, ANSWER, FINISHABLE, BLOWS
+from combat import OFF, LOCK, COMBO, ANSWER, FINISHABLE, BLOWS, PAUSE
 import guide
 
 WHITE, RED, YELLOW = (1.0, 1.0, 1.0), (1.0, .10, .06), (1.0, .82, .10)
@@ -154,13 +154,23 @@ def draw(view, g, mvp, eye, t_mix):
     if rows: view.draw_flat(face, rows, True, True)
 
 
+def waiting(view, g, at, r):
+    """By the map: how long until a combo can start again."""
+    left = g.cooldown / PAUSE
+    rows = guide.disc(0, 0, r, (.02, .02, .03), .80) + guide.fist(0, 0, r * 1.25, (.55, .55, .60)) + _ring(0, 0, r, r * 1.22, (.30, .30, .34), .85) + _ring(0, 0, r, r * 1.22, RED_BRIGHT, 1.0, part=left)
+    view.draw_flat(at, rows, True, True)
+
+
 WHERE = dict(LEFT=(-150, -20), RIGHT=(150, -20), UPPERCUT=(0, 85), STRAIGHT=(0, -45))
 
 
 def draw_calls(view, g, at):
     """The call, held before your eyes wherever they are. at: a panel in front of your face, one unit a pixel."""
     c = g.combo
-    if not c: return
+    if not c:
+        if 0 <= g.tick - g.failed < 75:                      # say so: it is over, and why nothing new will start
+            view.draw_flat(at, guide.box(-132, -14, 132, 26, (.02, .02, .03), .85) + guide.box(-132, -14, 132, -10, RED_BRIGHT) + guide.text(0, 17, "COMBO LOST", RED_BRIGHT, 3.4, "centre"), True, True)
+        return
     block = c["block"]
     left = max(0.0, ((block or c)["until"] - g.tick) / ANSWER)
     timer = GOLD if left > .35 else RED_BRIGHT

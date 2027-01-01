@@ -355,7 +355,10 @@ void main() {
     float spark = smoothstep(.90, 1., line) * step(.60, b + .25 * (line - .9)) * smoothstep(60., 500., away) * smoothstep(.45, .1, abs(normalize(rel).y));
     col += vec3(.55, .60, .62) * spark;
     bool burn = u_town > 1.5; float over = burn ? smoothstep(-200., 1100., abs(rel.z)) : smoothstep(500., 2600., abs(rel.z));        // the city's lights drawn out on the water
-    if (burn) col = mix(col, h < .42 ? vec3(.10, .03, .04) : h < .54 ? vec3(.36, .10, .04) : h < .66 ? vec3(.62, .25, .06) : vec3(.92, .52, .16), over * (step(.30, chance(vec2(floor(c.x / 34.), sign(rel.z)))) * .55 + .35));      // the harbour in flames of light, as in the original
+    if (burn) {                                             // the harbour in flames of light, as in the original: each streak points at you
+        float at = u_eye.x + rel.x * 2200. / max(abs(rel.z), 40.), lane = step(.45, chance(vec2(floor(at / 46.), sign(rel.z))));
+        col = mix(h < .54 ? vec3(.045, .010, .018) : vec3(.085, .022, .024), h < .42 ? vec3(.07, .02, .025) : h < .54 ? vec3(.23, .065, .025) : h < .66 ? vec3(.41, .16, .04) : vec3(.64, .36, .10), over * (lane * .45 + .4));
+    }
     else if (u_town > 0.) col += vec3(.62, .36, .10) * over * step(.55, chance(vec2(floor(c.x / 34.), sign(rel.z)))) * step(.42, h) * u_town;
     col *= clamp(1. + floor(v_high * 1.1 + .5) * .085, .55, 2.2);          // light on the crests, dark in the hollows
     col = mix(col, vec3(.62, .74, .78), foam);
@@ -941,7 +944,18 @@ class Renderer:
             glBindTexture(GL_TEXTURE_2D, t); x0, x1, y0, y1 = ((q - c) * big + c for q, c in ((0, cx), (1, cx), (0, cy), (1, cy)))
             self.pics.set([(w * (2 * x0 - 1), h * (1 - 2 * y0), z, 0, 0), (w * (2 * x1 - 1), h * (1 - 2 * y0), z, 1, 0), (w * (2 * x1 - 1), h * (1 - 2 * y1), z, 1, 1), (w * (2 * x0 - 1), h * (1 - 2 * y1), z, 0, 1)]); self.pics.draw()
         glDisable(GL_BLEND)
+        if self.g.mode <= 0x12: self._version(mvp)                  # the title and its menu
         if self.party is not None: self._party(mvp)
+
+    def _version(self, mvp):
+        """Which release you have, in the bottom right corner of the intro."""
+        from version import VERSION
+        w, h, z, s, words = lobby.WIDE / 2, lobby.TALL / 2, -lobby.FAR + .5, .5, "V" + VERSION
+        left, top, out = w - 3 - len(words) * 8 * s, -h + 8, []
+        for dx, col in ((.6, (.02, .01, .04)), (0, (1.0, .93, .45))):        # its shadow, then the letters
+            for x0, y0, x1, y1 in font.strokes(0, 0, words):
+                out += [(left + dx + x * s, top - dx - y * s, z + (0 if dx else .1), *col, 1) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        self.draw_flat(mvp, out, True, True)
 
     def celebrate(self): self.party = self.g.tick
 
@@ -1124,7 +1138,7 @@ class Renderer:
         for t in g.things:
             if t.slot != 0xB800 and not t.pieces: continue
             me = t.slot == 0xB800
-            if t.kind in solid.HIDDEN: continue
+            if t.kind in solid.HIDDEN or g.overboard(t): continue
             behind = 0
             at, was = ((q[0], behind, (q[2] + behind) * ZS + min(behind, 3)) for q in (t.pos, t.prev))
             if "lift" in self.level and t.foe:                 # they walk out of the tower's door, not out of thin air

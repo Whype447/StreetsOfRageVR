@@ -74,7 +74,7 @@ Get the file for your system from the [Releases page](https://github.com/Whype44
 
 ### Windows
 
-1. Download `Streets-of-Rage-VR-0.8.2-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
+1. Download `Streets-of-Rage-VR-0.8.2.1-Windows.zip`, right-click it and choose **Extract All**. Don't start the mod from inside the zip.
 2. Put your game file in the extracted folder. If you skip this, the mod asks for the file and copies it there.
 3. Connect your headset (**Steam Frame: SteamVR, Quest 3: Virtual Desktop**, see [Headsets](#headsets)), then double-click **Streets of Rage VR**.
 
@@ -84,7 +84,7 @@ Windows may say **"Windows protected your PC"** the first time, because the mod 
 
 ### Linux PC
 
-1. Download `Streets-of-Rage-VR-0.8.2-Linux.tar.gz` and extract it.
+1. Download `Streets-of-Rage-VR-0.8.2.1-Linux.tar.gz` and extract it.
 2. Put your game file in the extracted folder.
 3. Start SteamVR, then run `streets-of-rage-vr.sh`. Add `--flat` to play without a headset.
 
@@ -95,19 +95,19 @@ Run `add-to-applications-menu.sh` once if you want the mod in your applications 
 **Runs on a real Steam Frame from version 0.8.1.** A slight flicker may remain.
 
 1. On the headset, open the dashboard, choose **+** (Launch Program), then **Desktop**.
-2. Get `Streets-of-Rage-VR-0.8.2-Steam-Frame` and your game file onto it, for example with its web browser. Leave both in **Downloads**. There is nothing to extract.
-3. Double-click `Streets-of-Rage-VR-0.8.2-Steam-Frame`, then choose **Execute** and **Continue**. It finds your game file by itself.
+2. Get `Streets-of-Rage-VR-0.8.2.1-Steam-Frame` and your game file onto it, for example with its web browser. Leave both in **Downloads**. There is nothing to extract.
+3. Double-click `Streets-of-Rage-VR-0.8.2.1-Steam-Frame`, then choose **Execute** and **Continue**. It finds your game file by itself.
 4. Choose **Add to Steam**. From then on, start it from the Non-Steam part of your Steam library.
 
 Saves, settings and `log.txt` are in `.local/share/streets-of-rage-vr/saves` in your home folder. If it stutters, set **Lighting** to **LOW** in the pause menu.
 
 ### Quest without a PC
 
-**Version 0.8.0 ran well on Quest 3.** Version 0.8.2 hasn't been tried on a real Quest yet. Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
+**Version 0.8.0 ran well on Quest 3.** Version 0.8.2.1 hasn't been tried on a real Quest yet. Quest 2, 3S and Pro haven't been tried, and it may stutter on Quest 2. Playing from a PC uses the Windows version instead.
 
 1. Turn on developer mode once: in the Meta Horizon phone app, choose your headset, then **Headset settings > Developer mode**. Meta asks you to sign up as a developer first, which is free.
 2. On a computer, install [SideQuest](https://sidequestvr.com), connect the headset with a USB cable and allow the connection in the headset.
-3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.2-Quest.apk`.
+3. In SideQuest, choose **Install APK file from folder on computer** and pick `Streets-of-Rage-VR-0.8.2.1-Quest.apk`.
 4. Copy your game file, unzipped, into the headset's **Download** folder.
 5. In the headset, open **Unknown sources** in your apps and start **Streets of Rage VR**. Press A and choose your game file. It only asks the first time.
 

@@ -3,7 +3,7 @@ x86_64 is only for trying the app in an Android emulator. The game file must nev
 import compileall, glob, os, re, shutil, subprocess, sys, zipfile
 from py_compile import PycInvalidationMode as M
 SRC, PARTS, OUT, KEY = map(os.path.abspath, sys.argv[1:5]); ABI = sys.argv[5] if len(sys.argv) > 5 else "arm64-v8a"; ME = os.path.dirname(os.path.abspath(__file__))
-CODE, VERSION = 4, "0.8.2"
+CODE, VERSION = 5, "0.8.2.1"
 SDK = PARTS + "/sdk/usr/local/android-sdk"; TOOLS, JAR = SDK + "/build-tools/33.0.0", SDK + "/platforms/android-33/android.jar"; CLANG = SDK + "/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 W = f"{OUT}/{ABI}"; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); APP, LIB = W + "/app", W + "/apk/lib/" + ABI; os.makedirs(LIB)
 run = lambda *a, **k: subprocess.run(a, check=True, **k)

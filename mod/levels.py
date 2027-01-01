@@ -211,7 +211,7 @@ ROUND5 = dict(
     sea=dict(y=-150, shore=None, burn=2), lit_to=640,
     lamps=[(x, 120, 400, 0, -1, 0, 1, .82, .58, 11500) if any(a <= x < b for a, b in ROOFED5) else (x, 104, 624, 0, -.45, -.9, 1, .84, .55, 30000) for x in LAMPS5],
     light="round5", ambient=(.30, .27, .34), gain=1.7, gloss=.30, ground=(.40, .28, .16), walls=(.20, .30, .30),
-    sky=(14, 3, 8), fog=(40, 9, 8), fog_at=(1500, 6400), skyline=True)
+    sky=(10, 2, 6), fog=(28, 6, 6), fog_at=(1500, 6400), skyline=True)
 
 # ---- round 6: the factory. Fences and stamping presses, a hall full of machines on both sides
 PRESSES6 = (240, 1776, 2576, 3632, 4464, 4720, 4848)

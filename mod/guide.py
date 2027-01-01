@@ -201,7 +201,7 @@ def _combo():
         out += disc(x, 50, 17, PANEL) + disc(x, 50, 17, YELLOW, r0=14) + (arrow(x, 50, ux, uy, YELLOW, 1.2) if ux or uy else fist(x, 50, 17, YELLOW)) + text(x, 24, name, INK, .68, "centre")
     out += text(48, 2, "2. ANSWER 3 CALLS", INK, .8, "centre")
     out += disc(-128, -18, 10, INK, r0=8) + line(-128, -18, -128, -11, INK, 2) + line(-128, -18, -122, -18, INK, 2) + text(-108, -14, "1.8 SECONDS EACH")
-    out += shield(-128, -40, 10, GOLD) + text(-108, -36, "ATTACKED: HANDS UP")
+    out += shield(-128, -40, 10, GOLD) + text(-108, -36, "ATTACKED: ONLY HANDS UP")
     out += arrow(-128, -60, 1, 0, YELLOW, .8) + text(-108, -58, "FINISH: NEXT ENEMY")
     out += line(-135, -88, -121, -74, RED, 4) + line(-135, -74, -121, -88, RED, 4) + text(-108, -79, "MISS: 5 SECOND BREAK")
     return out

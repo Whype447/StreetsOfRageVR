@@ -34,6 +34,7 @@ CRAM, VSRAM, REGS = VRAM + 0x10000, VRAM + 0x10080, VRAM + 0x10100
 SAVE = os.path.join(HERE, "continue.sav")
 # work RAM (FF0000 + ...)
 MODE, ROUND, SECTION, PAUSED = 0xFF00, 0xFF02, 0xFF04, 0xFA46
+CONTINUES, OVER = 0xFF1A, (0x0C, 0x0E)                  # continues left; the modes that follow a game over
 CLEARED, CREDITS, LEVEL = 0x18, 0x24, 0xFFC6                  # a round is won, the ending; low byte of LEVEL: easy, normal, hard, hardest
 MENU, SELECT, STARTING, LOADING, PLAYING = 0x12, 0x22, 0x28, 0x14, 0x16    # values of MODE
 MENU_LINE, LINE_2P = 0xB840, 104                         # start menu: which line; where 2 PLAYERS is drawn
@@ -149,6 +150,7 @@ class Game(Combat, Hands):
         self.long_arms, self.lean, self.lean_for, self.calling, self.where = False, (0, 0), 0, False, 0
         self.lately = collections.deque(maxlen=4)
         self.start_x, self.furthest, self.clock = None, 0, None
+        self.middle, self.middle_was = 160.0, 160.0
         self.menu_state, self.menu_age, self.menu_line, self.last_dir = None, 0, 0, DOWN
         self.began, self.saved_stage, self.wants_continue = False, None, False
         self.beaten = None                                   # how hard it was, once the game has been finished
@@ -231,9 +233,15 @@ class Game(Combat, Hands):
                 and abs(t.x - p.x) <= GRAB and abs(t.ground - p.ground) <= GRAB_WIDE]
         return min(near, key=lambda t: abs(t.x - p.x) + abs(t.ground - p.ground) * 2) if near else None
 
+    def overboard(self, t):
+        """Round 5: someone waiting over the side, to vault up onto the deck. The original draws them well below
+        their own feet, out of the way; in 3D that showed them through the planks."""
+        return self.scene[0] == 4 and t.foe and bool(t.pieces) and max(q[1] + q[3] * 8 for q in t.pieces) + self.cam[1] - (t.ground - t.height) > 32
+
     def lurking(self, t):
-        """Someone behind a roller shutter. The original only hides them behind the picture: they hang
+        """Someone over the side of the ship, or behind a roller shutter. The original only hides them behind the picture: they hang
         18 pixels up against the wall until it is open, then come down into the street."""
+        if self.overboard(t): return True
         return t.foe and 0 < t.height <= 18 and t.ground <= 162 and self.scene[0] == 0 and self.w(t.slot + 2) == 1 and self.w(t.slot + 0x30) >> 8 != 3 \
             and any(abs(t.x - X - 32) < 2 for X in SHUTTERS)
 
@@ -292,6 +300,13 @@ class Game(Combat, Hands):
             if head["rom"] == hashlib.md5(self.rom).hexdigest() and len(body) == len(self.state): return head["stage"], body
         except (OSError, ValueError, KeyError, TypeError, zlib.error): pass
         return None
+
+    def _forget_save(self):
+        """Game over with no continues left: there is nothing to carry on from."""
+        if not self.began: return                            # the title's own demo
+        self.last_save, self.began, self.saved_stage = None, False, None
+        try: os.remove(SAVE)
+        except OSError: pass
 
     @property
     def can_continue(self): return self.last_save[0] if self.last_save else None
@@ -473,6 +488,7 @@ class Game(Combat, Hands):
         self.reg = r[REGS:REGS + 32].tolist()
         before, self.mode = self.mode, self.w(MODE)
         if self.mode == CLEARED != before and self.w(ROUND) == 7: self.beaten = self.w(LEVEL) & 255      # Mr. X is down: the game is finished
+        if before == PLAYING and self.mode in OVER and not self.w(CONTINUES) & 255: self._forget_save()     # every continue used up
         self.width = 320 if self.reg[12] & 1 else 256
         self.vram = r[VRAM:VRAM + 0x10000].reshape(-1, 2)[:, ::-1].reshape(-1)
         c = r[CRAM:CRAM + 128].copy().view("<u2")
@@ -515,6 +531,18 @@ class Game(Combat, Hands):
         self._debug()
         self._camera()
         self._keep_level()
+        self._hold_middle()
+
+    def _hold_middle(self):
+        """The middle of the original's picture, for the view from across the street: it stops where the original's
+        stops. While the police are called it waits where it was."""
+        if self.away: self.middle_was = self.middle; return
+        x = self.cam[0] + self.width / 2
+        self.middle_was, self.middle = (x, x) if abs(x - self.middle) > 40 else (self.middle, x)
+
+    def side_x(self, t):
+        """t: how far between the last two ticks."""
+        return self.middle_was + (self.middle - self.middle_was) * t
 
     def _pieces(self):
         """The video chip's sprite list, in drawing order."""
