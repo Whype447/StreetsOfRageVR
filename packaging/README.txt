@@ -188,7 +188,7 @@ CHEATS (finish the game on Normal or harder to unlock this page. Easy does not
 
 FLAT CONTROLS
   WASD walk, mouse look, left/right click punch, Space jump, E special,
-  Q turn around, V first/third person, Enter or Esc pause menu
+  Q turn around, V next view (first, third, classic 2D), Enter or Esc pause menu
 
 TUNING (files in the "app" folder, open in Notepad)
   vr.py      PUNCH_SPEED  lower = lighter punches count
