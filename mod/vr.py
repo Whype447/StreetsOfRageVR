@@ -570,7 +570,7 @@ class Play:
             hands.append(grip)
         p = self.pad()                                       # an Xbox controller counts as well
         self.act(yaw, when, pad.louder(stick("move"), p["move"]), pad.louder(stick("turn"), p["turn"]),
-                 {n: button(n) or p[n] for n in ("jump", "special", "start", "view", "recentre")},
+                 dict({n: button(n) or p[n] for n in ("jump", "special", "start", "view", "recentre")}, straight=p["straight"]),
                  (trigger("punch_l") or p["punch_l"], trigger("punch_r") or p["punch_r"]), hands,
                  (squeeze("grab_l", self.grips[0]), squeeze("grab_r", self.grips[1])))
 
@@ -589,7 +589,7 @@ class Play:
             if any(down.values()) or any(squeeze): return
             self.wait_release = False
         for name, b in (("jump", JUMP), ("special", SPECIAL), ("start", START)):
-            if down[name]: self.held.add(b)
+            if down.get(name): self.held.add(b)
         first = g.playing and s["view"] == FIRST
         # ---- turning
         tx, ty = turn                                        # push right, look right
@@ -634,22 +634,31 @@ class Play:
             if first and self.by_hand:
                 if self.grips[i] and not was:
                     aim = self.pointing[i] if self.pointing[i] is not None else g.pickup.slot if g.pickup else None
-                    if aim is not None and g.grip(i, aim): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .5, 40)
-                elif was and not self.grips[i] and g.carried[i]:
+                    if aim is not None and g.grip(i, aim) or g.loosen(i): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .5, 40)
+                elif not self.grips[i] and g.carried[i]:               # even if it opened in the middle of a swing
                     g.let_go(i, self.throw_way(i)); self.mute[i] = .45           # the swing of a throw isn't a punch
             swung = hands[i] is not None and self.fists[i].seen(now, hands[i], self.head, s["big_punch"] or not first) and g.playing
-            if g.combo:                                          # your fists only answer the call
-                how = self.punches.seen(now, i, bool(swung or hit[i]), self.fists[i].speed if hands[i] is not None else None)
+            if g.combo:                                          # your fists only answer the call, or guard
+                c = g.combo
+                if c["block"]: continue
+                if self.by_hand:
+                    how = self.punches.seen(now, i, self.fists[i].speed if hands[i] is not None else None, c["call"])
+                    if hit[i] and c["call"] == "STRAIGHT": how = "STRAIGHT"          # a trigger will do for a straight one
+                else: how = ("STRAIGHT" if i and tap.get("straight") else ("LEFT", "RIGHT")[i]) if hit[i] else None
                 if how: self.last_fist = i; g.combo_punch(how)
                 continue
             if hit[i] and first and (g.carried[i] or self.pointing[i] is not None):       # the trigger takes, equips or eats
                 if g.use(i, self.pointing[i]): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .6, 50); self.mute[i] = .3
                 hit[i] = False
-            hit[i] |= swung and not g.carried[i] and not self.mute[i]
+            hit[i] |= swung and not self.mute[i]               # something only gripped lands a blow too
             if hit[i]:
                 if g.playing: self.last_fist = i; g.punch(self.held, i if first else None)
                 else: g.queue.extend([{START}] * 4 + [set()] * 4)
         if g.combo and not self.by_hand and tap["jump"]: g.combo_punch("UPPERCUT")
+        if g.combo and g.combo["block"]:
+            if assist.guarding(self.head, hands) if self.by_hand else all(squeeze):
+                g.blocked(); self.punches.mute = now + .45
+                for i in (0, 1): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .8, 90)
 
     def bearing(self):
         """Which way from where you are looking the last blow came: 0 ahead, + right."""
@@ -757,6 +766,7 @@ class Play:
             if g.assist and g.playing and not g.paused and not self.menu.open:
                 room = self.body_room()
                 assist.draw(self.view, g, see @ room, (np.linalg.inv(room) @ self.head[:, 3])[:3], min(1.0, self.owed))
+                if g.combo: assist.draw_calls(self.view, g, see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.08, -1.1) @ R.scale(.0023))
             if g.stunned: self.feel.hurt(lens, self.bearing())
             self.draw_note(see)
         if s["map"] == "WRIST" and self.fists[0].pose is not None:       # worn like a watch, top of the left arm
@@ -853,7 +863,10 @@ class Play:
         lv = view.level; mid = cx + g.width / 2
         front = max(min(R.line_at(lv["front"], mid) - 4, cy + 232), cy + 231) * R.ZS      # as far as you can walk, or you would be cut off with the edge
         back = min(R.line_at(lv["wall"], q) for q in (cx, mid, cx + g.width)) * R.ZS - 46
-        lo, hi = (cx, -8.0, back), (cx + g.width, 126.0, front)
+        tall = 126.0
+        if "street" in lv:               # as the other views have it: the kerb, its hedges, lamp posts and parked cars
+            front, tall = lv["street"]["kerb"] + 100, 220.0
+        lo, hi = (cx, -8.0, back), (cx + g.width, tall, front)
         room = ahead @ R.translate(0, -.60, -.66) @ R.scale(1 / TABLE) @ R.translate(-mid, 0, -front)
         table_eye = (np.linalg.inv(room) @ cam[:, 3])[:3]
         view.tabletop(see @ room, table_eye, t, lo, hi)

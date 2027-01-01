@@ -2,7 +2,7 @@
 or the keyboard. Left stick or D-pad walks, right stick looks round, X and both triggers punch, A jumps,
 B is the special, Start is the pause menu, right stick click changes the view."""
 
-NONE = dict(move=(0.0, 0.0), turn=(0.0, 0.0), punch_l=False, punch_r=False, jump=False, special=False, start=False, view=False, recentre=False)
+NONE = dict(move=(0.0, 0.0), turn=(0.0, 0.0), punch_l=False, punch_r=False, straight=False, jump=False, special=False, start=False, view=False, recentre=False)
 DEAD = .2
 
 
@@ -11,7 +11,7 @@ def _state(ax, on):
     stick = lambda x, y: (x, -y) if x * x + y * y > DEAD * DEAD else (0.0, 0.0)
     move = stick(ax[0], ax[1])
     if on["left"] or on["right"] or on["up"] or on["down"]: move = float(on["right"] - on["left"]), float(on["up"] - on["down"])
-    return dict(move=move, turn=stick(ax[2], ax[3]), punch_l=ax[4] > .5, punch_r=ax[5] > .5 or bool(on["x"]), jump=bool(on["a"]), special=bool(on["b"]),
+    return dict(move=move, turn=stick(ax[2], ax[3]), punch_l=ax[4] > .5, punch_r=ax[5] > .5 or bool(on["x"]), straight=bool(on["x"]), jump=bool(on["a"]), special=bool(on["b"]),
                 start=bool(on["start"]), view=bool(on["rs"]), recentre=bool(on["ls"] or on["back"]))
 
 

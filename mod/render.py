@@ -12,7 +12,7 @@ import props
 import font
 import levels
 import guide
-import lobby
+import lobby, random
 import screens
 import light
 import solid
@@ -181,10 +181,15 @@ void main() {
     vec3 l;
     if (info.z < .5) {                       // muscles, folds and faces catch the light; the art keeps its own shading
         float gx = bulge(px + vec2(1., 0.)) - bulge(px - vec2(1., 0.)), gy = bulge(px + vec2(0., 1.)) - bulge(px - vec2(0., 1.));
-        n = normalize(ahead - side * gx * 1.5 + vec3(0., gy * 1.5, 0.));
+        n = normalize(ahead - side * gx * 2.2 + vec3(0., gy * 2.2, 0.));
+        vec4 e = pick(px + vec2(.4, 0.)), w = pick(px - vec2(.4, 0.)), s = pick(px + vec2(0., .4)), t = pick(px - vec2(0., .4));
+        vec3 around = (mix(c.rgb, e.rgb, e.a) + mix(c.rgb, w.rgb, w.a) + mix(c.rgb, s.rgb, s.a) + mix(c.rgb, t.rgb, t.a)) * .25;
+        c.rgb = clamp(c.rgb + (c.rgb - around) * .45, 0., 1.);                       // lines and folds a little crisper
+        float solid_ = min(min(pick(px + vec2(.75, 0.)).a, pick(px - vec2(.75, 0.)).a), min(pick(px + vec2(0., .75)).a, pick(px - vec2(0., .75)).a));
+        c.rgb *= .80 + .20 * solid_;                                                 // and a soft edge round the shape, so it stands out
         l = lamps(p, n); l = mix(l, vec3(dot(l, vec3(.3, .5, .2))), .78);        // coloured light, but skin stays skin
         float most = max(l.r, max(l.g, l.b)); if (most > 1.0 && u_floor < 1.) l *= (1.0 + .10 * (1. - exp(-(most - 1.) * 2.))) / most;     // never washed out: the artists' own whites stay the brightest
-        l = max(l, vec3(u_floor)) * (.90 + .26 * clamp(-gx * .5 + gy * .9, -.6, .8));
+        l = max(l, vec3(u_floor)) * (.89 + .36 * clamp(-gx * .6 + gy * 1.0, -.6, .8));
         vec2 q = floor(px * 4.); float grain = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), seen = length(fwidth(px)) * 4.;
         c.rgb *= 1. + (grain - .5) * .10 * (1. - smoothstep(.7, 1.6, seen));       // cloth and skin up close
         c.rgb = clamp(mix(vec3(dot(c.rgb, vec3(.33))), c.rgb, 1.02), 0., 1.);
@@ -631,11 +636,12 @@ def _steps(first, grow, end):
     yield end
 
 
-def skyline():
-    """A dim, made-up night skyline for beyond the rooftops."""
+def skyline(dusk=False):
+    """A dim, made-up night skyline for beyond the rooftops. dusk: a dark purple glow off the city,
+    fading up into black."""
     rng = np.random.default_rng(7)
     img = np.zeros((96, 512, 4), np.uint8); img[..., 3] = 255
-    for y in range(96): img[y, :, :3] = np.array((3, 6, 16)) + np.array((6, 16, 22)) * (y / 95) ** 2
+    for y in range(96): img[y, :, :3] = np.array((1, 1, 4)) + np.array((70, 24, 100)) * min(1.0, y / 72) ** 1.7 if dusk else np.array((3, 6, 16)) + np.array((6, 16, 22)) * (y / 95) ** 2
     for _ in range(150):
         y, x = int(rng.integers(0, 50)), int(rng.integers(0, 512)); img[y, x, :3] = (40, 48, 72) if rng.random() < .8 else (110, 120, 150)
     for layer, (lo, hi, col) in enumerate(((30, 66, (7, 15, 28)), (14, 40, (4, 9, 17)))):
@@ -789,6 +795,7 @@ class Renderer:
             for k, v in ((GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)): glTexParameteri(GL_TEXTURE_2D, k, v)
         self.bodies, self.grid = [], Mesh((3,)); self.grid.set(skin_grid())
         self.road, self.gritty = Mesh((3, 3)), False
+        self.road_set, self.on_street, self.lobby_at = Mesh((3, 3)), False, -999
         self.floor, self.lines2, self.said, self.see = Mesh((3, 3)), Mesh((3, 4)), None, 0
         self.cells, self.shapes, self.show_letters, self.fancy, self.lit_by, self.volumes = {}, {}, False, True, None, {}
         self.shadows, self.hands, self.in_hand = Mesh((3, 4)), {}, {}
@@ -909,8 +916,11 @@ class Renderer:
 
     def lobby(self, mvp, eye=(0, 0, 0), stand=True):
         """The intro and menus, their layers standing apart, on a rooftop in the night."""
-        roof = self.roof if stand else self.roof2
-        if not roof.n: roof.set(lobby.build(self.atlas, stand))
+        if stand:                                            # a fresh toss each time the intro comes up: the roof, or the street
+            if not 0 <= self.g.tick - self.lobby_at <= 60: self.on_street = random.random() < .5
+            self.lobby_at = self.g.tick
+        roof = (self.road_set if self.on_street else self.roof) if stand else self.roof2
+        if not roof.n: roof.set(lobby.street(self.atlas) if stand and self.on_street else lobby.build(self.atlas, stand))
         glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST)
         rows, level, self.level, lit, self.lit = [], self.level, dict(fog=(5, 7, 20), fog_at=(500, 2300)), self.lit, 1.0
         by, self.lit_by = self.lit_by, None
@@ -1195,7 +1205,7 @@ class Renderer:
             if cell is None: continue
             H, W = im.shape; dx, top = x0 + cx - t.x, t.ground - (y0 + cy)
             flash = t.kind in solid.EFFECT and not me
-            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .72, BULGE * .5) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE, BULGE * .6), fade, t.kind == 0x0E or t.kind == 0x49, t.kind == 0x49))
+            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .84, BULGE * .58) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE * 1.18, BULGE * .72), fade, t.kind == 0x0E or t.kind == 0x49, t.kind == 0x49))
             if flash: continue
             if not behind: shade.append(((at[0], 0, at[2] / ZS), 15, .55 * fade * max(.3, 1 - t.height / 160), me))
         for f in g.flying:                                    # what you threw, turning over as it goes
@@ -1306,7 +1316,7 @@ class Renderer:
                 p0, p1 = ((eye[0] + math.cos(a) * 900, eye[2] + math.sin(a) * 900) for a in (a0, a1))
                 rows += [(p0[0], 620, p0[1], k / turns, 0), (p1[0], 620, p1[1], (k + 1) / turns, 0),
                          (p1[0], -60, p1[1], (k + 1) / turns, 1), (p0[0], -60, p0[1], k / turns, 1)]
-            self._common(self.pic, mvp, eye); glBindTexture(GL_TEXTURE_2D, self._dome(art) if art else self.t_sky)
+            self._common(self.pic, mvp, eye); glBindTexture(GL_TEXTURE_2D, self._dome(art) if art else self._dusk() if self.level.get("dusk") else self.t_sky)
             self.pics.set(rows); self.pics.draw()
         glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL)
         gloss = self.level.get("gloss", 0) if self.fancy and not self.box else 0
@@ -1343,6 +1353,13 @@ class Renderer:
             for k, v in ((GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_REPEAT), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)): glTexParameteri(GL_TEXTURE_2D, k, v)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, im.shape[1], im.shape[0], 0, GL_RGBA, GL_UNSIGNED_BYTE, im)
         return self.domes[kind]
+
+    def _dusk(self):
+        if "dusk" not in self.domes:
+            t = self.domes["dusk"] = int(glGenTextures(1)); im = skyline(True); glBindTexture(GL_TEXTURE_2D, t)
+            for k, v in ((GL_TEXTURE_MIN_FILTER, GL_LINEAR), (GL_TEXTURE_MAG_FILTER, GL_LINEAR), (GL_TEXTURE_WRAP_S, GL_REPEAT), (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)): glTexParameteri(GL_TEXTURE_2D, k, v)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, im.shape[1], im.shape[0], 0, GL_RGBA, GL_UNSIGNED_BYTE, im)
+        return self.domes["dusk"]
 
     def _sea(self, mvp, eye, t):
         """The water, out to the horizon."""
@@ -1424,11 +1441,29 @@ class Renderer:
         """A model of the street cut out along a box, on a wooden base."""
         self.box = (lo, hi)
         self.scene(mvp, eye, t, True)
+        self._behind_fences(mvp, eye, lo, hi)
         self.box = None
         out = []; (x0, _, z0), (x1, _, z1) = lo, hi
-        box(out, x0 - 6, x1 + 6, -16, -1.2, z0 - 6, z1 + 6, (.26, .15, .08))
+        top = self.level["street"]["low"] - 1.2 if "street" in self.level else -1.2      # under the roadway, where there is one
+        box(out, x0 - 6, x1 + 6, -16, top, z0 - 6, z1 + 6, (.26, .15, .08))
         box(out, x0 - 9, x1 + 9, -20, -15, z0 - 9, z1 + 9, (.15, .08, .05))
         self.draw_flat(mvp, out)
+
+    def _behind_fences(self, mvp, eye, lo, hi):
+        """On the table, the night sky and its buildings stand just behind whatever can be seen through. Nowhere
+        else: the room round the model stays as it was."""
+        if not self.level or not self.level.get("skyline"): return
+        rows = []
+        for a, b, low, *_ in self.level.get("open", ()):
+            a, b = max(a, lo[0]), min(b, hi[0])
+            if b <= a: continue
+            z, top = lo[2] + 1, 126.0
+            u, v0, v1 = (lambda x: x / 700), .22, 1.0
+            rows += [(a, top, z, u(a), v0), (b, top, z, u(b), v0), (b, low, z, u(b), v1), (a, low, z, u(a), v1)]
+        if not rows: return
+        self._common(self.pic, mvp, eye); glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND)
+        glBindTexture(GL_TEXTURE_2D, self._dusk() if self.level.get("dusk") else self.t_sky)
+        self.pics.set(rows); self.pics.draw()
 
     def draw_flat(self, mvp, rows, see_through=False, on_top=False):
         """Plain coloured quads: x, y, z, r, g, b, a."""

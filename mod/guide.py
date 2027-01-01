@@ -137,7 +137,7 @@ def _controls(vr):
             out += _pad(x, 20, right)
             rows = ((x + s * 11, 49, "TRIGGER", "USE / PUNCH"), (x + s * 8, 33, "B" if right else "Y", "SPECIAL" if right else "PAUSE"),
                     (x - s * 8, 25, "TURN" if right else "WALK", "CLICK: VIEW" if right else "CLICK: CENTRE"),
-                    (x + s * 14, 14, "A" if right else "X", "JUMP" if right else None), (x - s * 14, -7, "GRIP", "HOLD / THROW"))
+                    (x + s * 14, 14, "A" if right else "X", "JUMP" if right else None), (x - s * 14, -7, "GRIP", "DROP / THROW"))
             for (px, py, label, sub), ly in zip(rows, (66, 42, 18, -6, -30)):
                 if label == "X": continue
                 out += line(px, py, x + s * 34, ly, DIM, 1.2) + _callout(x + s * 34, ly, x + s * 38, label, sub, right) + disc(px, py, 2.2, GOLD)
@@ -195,14 +195,15 @@ def _assist():
 
 
 def _combo():
-    out = box(-152, 12, -52, 78, SHADE, .8) + person(-102, 20) + circle(-102, 44, 15, YELLOW) + text(-102, 8, "1. LAND PUNCH", INK, .8, "centre")
-    out += box(-48, 12, 152, 78, SHADE, .8)
-    for x, ux, uy, name in ((-6, -1, 0, "LEFT"), (52, 0, 1, "UPPERCUT"), (112, 1, 0, "RIGHT")):
-        out += disc(x, 50, 17, PANEL) + disc(x, 50, 17, YELLOW, r0=14) + arrow(x, 50, ux, uy, YELLOW, 1.2) + text(x, 28, name, INK, .8, "centre")
-    out += text(52, 8, "2. FOLLOW THE CALLS", INK, .8, "centre")
-    out += disc(-128, -28, 13, INK, r0=11) + line(-128, -28, -128, -19, INK, 2) + line(-128, -28, -121, -28, INK, 2) + text(-108, -24, "1.5 SECONDS EACH")
-    out += shield(-128, -50, 10, GOLD) + text(-108, -48, "NOTHING CAN HURT YOU")
-    out += line(-137, -88, -119, -70, RED, 4) + line(-137, -70, -119, -88, RED, 4) + text(-108, -75, "MISS: 5 SECOND BREAK")
+    out = box(-152, 12, -60, 78, SHADE, .8) + person(-106, 20) + circle(-106, 44, 15, YELLOW) + text(-106, 2, "1. LAND PUNCH", INK, .8, "centre")
+    out += box(-56, 12, 152, 78, SHADE, .8)
+    for x, ux, uy, name in ((-30, -1, 0, "LEFT"), (22, 0, 1, "UPPERCUT"), (74, 0, 0, "STRAIGHT"), (126, 1, 0, "RIGHT")):
+        out += disc(x, 50, 17, PANEL) + disc(x, 50, 17, YELLOW, r0=14) + (arrow(x, 50, ux, uy, YELLOW, 1.2) if ux or uy else fist(x, 50, 17, YELLOW)) + text(x, 24, name, INK, .68, "centre")
+    out += text(48, 2, "2. ANSWER 3 CALLS", INK, .8, "centre")
+    out += disc(-128, -18, 10, INK, r0=8) + line(-128, -18, -128, -11, INK, 2) + line(-128, -18, -122, -18, INK, 2) + text(-108, -14, "1.8 SECONDS EACH")
+    out += shield(-128, -40, 10, GOLD) + text(-108, -36, "ATTACKED: HANDS UP")
+    out += arrow(-128, -60, 1, 0, YELLOW, .8) + text(-108, -58, "FINISH: NEXT ENEMY")
+    out += line(-135, -88, -121, -74, RED, 4) + line(-135, -74, -121, -88, RED, 4) + text(-108, -79, "MISS: 5 SECOND BREAK")
     return out
 
 

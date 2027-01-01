@@ -181,7 +181,7 @@ class Game(Combat, Hands):
         if len(self.queue) > 9 or self.paused: return
         if self.playing and self.stunned: return             # nothing doing until you have recovered
         if self.playing and self.assisted_punch(): return
-        if hand == 0: self.swing_left()
+        if hand is not None: self.swing(hand)
         if self.cheats["ko"] and self.playing and not self.knock: self.knock = 9
         turned = self.long_arms and self.playing and self.act not in HOLDING and self._reach()
         if self.playing and self.face != self.want_face and (turned or not ({LEFT, RIGHT} & set(stick))):

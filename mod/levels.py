@@ -52,7 +52,7 @@ def _town(seed, edges, tops, signs=.9, bricks=None, gaps=(), broken=0.0, ruins=F
         items.append(("ruined" if ruins else "windows", tuple(at), floors, k + seed % 7 + 1))
         if x1 - x0 > 150:
             if rng.random() < signs:                         # mostly pictures in different sizes, some lettering between them
-                hung += 1; bad = (broken and hung % 2 == 0,)
+                hung += 1; bad = (broken and hung % 10 not in (1, 5, 9),)       # seven in ten
                 if rng.random() < .68: items.append(("blade", turn[last % len(turn)], x0 + 14, rng.choice((116, 122, 140)), rng.choice((.72, .9, 1.0, 1.15)), *bad)); last += 1
                 else: items.append(("blade", rng.choice(LETTERED), x0 + 14, 118, rng.choice((.8, 1.0, 1.25)), *bad))
             if rng.random() < .55: items.append(("escape", x0 + rng.randrange(50, x1 - x0 - 60), tuple(h - 6 for h in floors)))
@@ -95,7 +95,7 @@ def _far_side(seed, busy, x0, x1, widths, plain=.25, signs=.58, boards=(None, "b
         top = rng.randrange(430, 860, 31) if tall else rng.choice((236, 298, 316, 360))
         roof = boards[k % len(boards)]
         sign = None if rng.random() < 1 - signs else (turn[k % len(turn)], rng.choice((1.3, 1.6, 1.9))) if rng.random() < .7 else (rng.choice(LETTERED), 1.5)
-        if sign and broken: hung += 1; sign = (*sign, hung % 2 == 1)
+        if sign and broken: hung += 1; sign = (*sign, hung % 10 not in (0, 4, 8))
         out.append((x, w, src, top, look, roof, sign, rng.choice((0, 0, 10)))); x += w + rng.choice((0, 0, 0, 14)); k += 1
     return out
 
@@ -148,7 +148,8 @@ MESH = [(a + k, min(END, b + k), h) for k in (0, 3072) for a, b, h in ((792, 113
 EDGES2 = [-90, 60, 460, 780, 1148, 1516, 1916, 2400, 2716, 3084, 3532, 3852, 4220, 4588, 4988, END]
 OPEN2 = [(a - 12, b + 12) for a, b, _ in MESH]              # low walls with a fence on top: the street crosses open ground here, like a bridge
 LAMPS2 = tuple(range(300, END, 440))
-DEAD2 = LAMPS2[2::3]                                         # street lights that have gone out
+OUT2 = (0, 2, 5, 6, 8, 11, 12, 14)                          # of every fifteen lamps, these have gone out: over half
+DEAD2 = tuple(x for i, x in enumerate(LAMPS2) if i % 15 in OUT2)
 PIPES2 = [(x + k, low, how) for k in (0, 3072) for x, low, how in ((33, 0, "whole"), (427, 66, "broken"), (1489, 0, "whole"), (1667, 0, "whole"), (2357, 66, "bent")) if x + k < END]
 # the flat drawings of those pipes give way to clean wall from nearby: rows, column, taken from
 PATCH2 = [(4, r, c + k + i, d + i) for k in (0, 384) for r, c, n, d in ((18, 3, 3, 233), (11, 52, 3, 48), (18, 185, 3, 181), (18, 207, 3, 235), (18, 294, 4, 234)) for i in range(n)]
@@ -164,8 +165,8 @@ ROUND2 = dict(
     ruins=dict(piers=PILLARS, pipes=PIPES2), patched=PATCH2, drip=True,
     open=MESH, beyond=dict(rows=(30, 86), z=-620, size=4.4, low=8, span=(-900, END + 900)), poster=True,
     lit_to=984, lamps=[(x, 196, KERB * 2 + 4, 0, -1, 0, 1, .80, .50, 38000) for x in LAMPS2 if x not in DEAD2] + [(x + 40, 118, 316, 0, -1, 0, 1, .55, .25, 5200) for x in GATES],
-    light="round2", ambient=(.27, .29, .39), gain=1.9, gloss=.8, ground=(.16, .30, .34), walls=(.20, .16, .22),
-    sky=(3, 4, 12), fog=(4, 6, 13), fog_at=(420, 1800), skyline=True)
+    light="round2", ambient=(.24, .25, .35), gain=1.7, dusk=True, gloss=.8, ground=(.16, .30, .34), walls=(.20, .16, .22),
+    sky=(1, 1, 4), fog=(9, 5, 17), fog_at=(420, 1800), skyline=True)
 
 # ---- round 3: the beachfront. The sea on your side, a promenade, a park and the city behind the fence
 def _every(n, *xs): return tuple(x + k for k in range(0, END, n) for x in xs if x + k < END - 20)

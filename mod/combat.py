@@ -2,14 +2,17 @@
 assist.py draws it.
 
 LOCK: look at someone too far to reach and your punch carries you there.
-COMBO: land a punch on whoever you look at, then answer each call (left, right, uppercut) in time. They stay
-dazed for as long as you keep it up, and nothing can hurt you meanwhile."""
-import random
+COMBO: land a punch on whoever you look at, then answer each call (swing left, right, up or straight) in time.
+It is the original's own chain: four blows, the last one the heavy one that floors them. Finish it and you are
+carried on to the next one. Attacked in the middle, the combo waits while you get your guard up."""
+import math, random
 from hands import PLAYER, HURT, HOLDING, STANDING
 
 OFF, LOCK, COMBO = 0, 1, 2
-CALLS = ("LEFT", "RIGHT", "UPPERCUT")
-ANSWER = 90                 # ticks to answer a call: a second and a half
+CALLS = ("LEFT", "RIGHT", "UPPERCUT", "STRAIGHT")
+ANSWER = 108                # ticks to answer a call, or to block: 1.8 seconds
+SAFE = 180                  # ticks nothing can touch you after a block
+BLOWS = (1, 1, 1, 2)        # the original's chain: what each punch takes off them
 PAUSE = 300                 # ticks without combos after losing one
 DASH = 8                    # ticks it takes to get there
 STAND = 34                  # how far from them you arrive
@@ -23,6 +26,7 @@ class Combat:
 
     def reset_combat(self):
         self.locked, self.dash, self.watch, self.combo, self.cooldown, self.struck = None, None, None, None, 0, None
+        self.safe = 0
 
     def foe(self, slot):
         return next((t for t in self.things if t.slot == slot and t.foe and t.pieces and 0 <= t.hp < 0x400), None)
@@ -63,54 +67,86 @@ class Combat:
         x = t.x - side * STAND
         if not self.cam[0] + 16 <= x <= self.cam[0] + self.width - 24: x = t.x + side * STAND; side = -side
         x = max(self.cam[0] + 16, min(self.cam[0] + self.width - 24, x))
+        if not d["n"] and not d.get("chain"):            # the punch is thrown as you go, so it lands as you get there
+            from game import B
+            if self.act in STANDING:          # turned to them without a step: walking into someone takes hold of them
+                self._set(PLAYER + 0x30, (self.act & 0xFE | (side < 0)) << 8 | self.w(PLAYER + 0x30) & 255)
+            self.want_face = side
+            self.queue.extend([{B}] * 3 + [set()] * 2)
         d["n"] += 1; k = d["n"] / DASH
         self.lean = 0, 0
         self._place(PLAYER, d["x"] + (x - d["x"]) * k, d["ground"] + (max(self.floor + 1, min(self.floor + 55, t.ground)) - d["ground"]) * k)
         if d["n"] >= DASH:
             self.dash = None; self.want_face = side
-            from game import B
-            if self.act in STANDING:          # turned to them without a step: walking into someone takes hold of them
-                self._set(PLAYER + 0x30, (self.act & 0xFE | (side < 0)) << 8 | self.w(PLAYER + 0x30) & 255)
-            self.queue.extend([set()] * 2 + [{B}] * 3 + [set()] * 2)
+            if d.get("chain"):                              # carried on from the last one: straight into their chain
+                self.locked = t.slot; self._begin(t, 0)
 
     # ---------------- the combo
-    def _begin(self, t):
+    def _begin(self, t, step):
+        """step: how many blows of the chain have landed already."""
         self.queue.clear()
         words = self._face_off(t)
-        self.combo = dict(slot=t.slot, kind=t.kind, hp=t.hp, words=words, call=random.choice(CALLS), until=self.tick + ANSWER, mine=None, landed=0)
+        self.combo = dict(slot=t.slot, kind=t.kind, hp=t.hp, words=words, call=random.choice(CALLS), until=self.tick + ANSWER, mine=None, step=step, block=None)
 
     def _face_off(self, t):
-        """Set you both a comfortable way apart, in line, and return the words to hold them with."""
-        p = self.player; side = 1 if t.x >= p.x else -1; low, high = self.cam[0] + 16, self.cam[0] + self.width - 24
-        x = p.x + side * FACE_OFF
-        if not low <= x <= high:                             # no room behind them: you step back instead
-            x = max(low, min(high, x)); self.lean = 0, 0
-            self._place(PLAYER, max(low, min(high, x - side * FACE_OFF)), p.ground)
+        """Where they are held: a comfortable way from you, in the same direction as before, so they stay in
+        sight. Returns the words to hold them with."""
+        p = self.player; dx, dz = t.x - p.x, (t.ground - p.ground) * 2          # depth counts double, as in the views
+        n = math.hypot(dx, dz)
+        if n < 1: dx, dz, n = p.face or 1, 0.0, 1.0
+        x = max(self.cam[0] + 16, min(self.cam[0] + self.width - 24, p.x + dx / n * FACE_OFF))
+        ground = max(self.floor + 2, min(self.floor + 54, p.ground + dz / n * FACE_OFF / 2))
         words = self._words(t.slot)
         words[0x10 // 2], words[0x12 // 2] = int(x) & 0xFFFF, 0
-        words[0x14 // 2], words[0x16 // 2] = max(2, min(112, int((p.ground - self.floor) * 2))), 0
-        self.want_face = side
+        words[0x14 // 2], words[0x16 // 2] = max(2, min(112, int((ground - self.floor) * 2))), 0
+        side = 1 if x >= p.x else -1; self.want_face = side
         if self.act in STANDING: self._set(PLAYER + 0x30, (self.act & 0xFE | (side < 0)) << 8 | self.w(PLAYER + 0x30) & 255)
         return words
 
     def combo_punch(self, how):
-        """how: LEFT, RIGHT or UPPERCUT: what your fists just did."""
+        """how: one of CALLS: what your fists just did. Anything else than the call loses the combo."""
         c = self.combo
-        if not c or self.paused: return
+        if not c or self.paused or c["block"]: return
         if how != c["call"]: self.end_combo(); return
-        c["hp"] -= 1; c["landed"] += 1; self.struck = (c["slot"], self.tick, how)
-        if c["hp"] < 0:                                      # that was the last one they had in them
-            t = self.foe(c["slot"]); self.combo = None; self.watch = None
-            if t: self._finish(t)
-            return
-        c["call"], c["until"] = random.choice(CALLS), self.tick + ANSWER
+        c["hp"] -= BLOWS[c["step"]]; c["step"] += 1; self.struck = (c["slot"], self.tick, how)
+        if c["step"] >= len(BLOWS) or c["hp"] < 0: self._finisher(c); return
+        c["call"], c["until"] = random.choice([q for q in CALLS if q != c["call"]]), self.tick + ANSWER
+
+    def _finisher(self, c):
+        """The heavy blow: down they go, for good if that was the last they had in them. Then on to the next."""
+        t = self.foe(c["slot"]); self.combo = None; self.watch = None
+        if t:
+            if c["hp"] < 0: self._finish(t)
+            else:
+                self._set(t.slot + 0x32, c["hp"]); self._set(t.slot + 0x3E, PLAYER)
+                if t.kind in range(0x20, 0x29): self._set(t.slot + 0x30, 0x0300)
+                else: self._set(t.slot + 0x50, 0x0100 | self.w(t.slot + 0x50) & 255)
+        p = self.player
+        others = [o for o in self.things if o.slot != c["slot"] and self.foe(o.slot) and o.kind in FINISHABLE and self.lock_state(o) in ("near", "far")]
+        if p and others:
+            o = min(others, key=lambda o: math.hypot(o.x - p.x, (o.ground - p.ground) * 2))
+            self.locked = o.slot; self.dash = dict(slot=o.slot, n=0, x=p.x, ground=p.ground, chain=True)
 
     def end_combo(self, lost=True):
         """They come round. lost: a wrong or a slow answer, so no new combo for a while."""
         c, self.combo = self.combo, None
         if not c: return
-        if self.w(c["slot"]) >> 8 == c["kind"]: self._set(c["slot"] + 0x50, 0x0100 | self.w(c["slot"] + 0x50) & 255)
+        if self.w(c["slot"]) >> 8 == c["kind"]:
+            self._set(c["slot"] + 0x32, c["hp"]); self._set(c["slot"] + 0x50, 0x0100 | self.w(c["slot"] + 0x50) & 255)
         if lost: self.cooldown = PAUSE
+
+    def blocked(self):
+        """Your guard went up in time."""
+        c = self.combo
+        if not c or not c["block"]: return
+        c["block"], c["until"], self.safe = None, self.tick + ANSWER, self.tick + SAFE
+
+    def _hit_home(self):
+        """No guard in time: the blow that was held back lands."""
+        c = self.combo
+        for i, v in enumerate(c["block"]["words"]):
+            if self.w(PLAYER + i * 2) != v: self._set(PLAYER + i * 2, v)
+        self.end_combo()
 
     def _combat_tick(self):
         """After the game's tick, before anything else looks at it."""
@@ -127,22 +163,26 @@ class Combat:
                 if t.hp < w["hp"]: w["hit"] = self.tick
             elif self.w(t.slot + 0x30) >> 8 == 3: self.watch = None                                    # it floored them
             elif self.w(t.slot + 0x30) >> 8 == 2 and self.w(t.slot + 0x50) >> 8 or self.tick - w["hit"] > 6:
-                self.watch = None; self._begin(t)
+                self.watch = None; self._begin(t, 1)
         c = self.combo
-        if not c: return
-        s = c["slot"]
-        if self.assist != COMBO or self.w(s) >> 8 != c["kind"]: self.end_combo(False); return
-        if self.tick >= c["until"]: self.end_combo(); return
-        for i, v in enumerate(c["words"]):                   # held where they stand
-            a = i * 2
-            if a == 0x32: v = c["hp"] & 0xFFFF
-            if a != ANIMATION and self.w(s + a) != v: self._set(s + a, v)
-        if c["mine"] is None:
-            if self.act in STANDING: c["mine"] = self._words(PLAYER)
-        elif self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(c["mine"][0x32 // 2]):         # nothing touches you
-            for i, v in enumerate(c["mine"]):
+        if c:
+            s = c["slot"]
+            if self.assist != COMBO or self.w(s) >> 8 != c["kind"]: self.end_combo(False); return
+            for i, v in enumerate(c["words"]):               # held where they stand
+                a = i * 2
+                if a == 0x32: v = c["hp"] & 0xFFFF
+                if a != ANIMATION and self.w(s + a) != v: self._set(s + a, v)
+        guarded = c and c["mine"] is not None
+        if c and c["mine"] is None and self.act in STANDING: c["mine"] = self._words(PLAYER)
+        if guarded and (self.act in HURT or self.sw(PLAYER + 0x32) < self._signed(c["mine"][0x32 // 2])):         # someone has had a go at you
+            if not c["block"] and self.tick >= self.safe: c["block"] = dict(until=self.tick + ANSWER, words=self._words(PLAYER))
+            for i, v in enumerate(c["mine"]):                # held back while you answer
                 if self.w(PLAYER + i * 2) != v: self._set(PLAYER + i * 2, v)
             self.hurt = 0
+        if c:
+            if c["block"]:
+                if self.tick >= c["block"]["until"]: self._hit_home()
+            elif self.tick >= c["until"]: self.end_combo()
 
     @staticmethod
     def _signed(v): return v - 0x10000 if v & 0x8000 else v

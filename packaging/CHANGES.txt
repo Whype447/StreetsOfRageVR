@@ -1,5 +1,20 @@
 WHAT CHANGED, BUILD BY BUILD
 
+0.8.2 BETA 4 (Windows only, for testing)
+  Uninterrupted combo: as long and as hard as the original's own punch chain (your
+  punch, then three calls, which may not finish them), 1.8 seconds each, a straight
+  punch added, either hand, and finishing one carries you on to the next enemy. No
+  more immunity: if you are attacked the combo waits; hold both hands up to block.
+  Combat assist: a soft glow in place of the white line, and the punch that
+  carries you to an enemy lands as you get there.
+  Grip drops or throws what you have equipped, and something gripped can be swung.
+  Throws go half as far again and break phone booths and the other objects.
+  Table view: the roadway, kerb, hedges, lamp posts and parked cars now show.
+  Table view: the sky and buildings show behind the see-through fences.
+  Round 2: a purple glow in the night sky, a darker street, more dead lamps and signs.
+  The intro is sometimes down in the street in place of the rooftop.
+  Fighters shaded a little deeper and crisper.
+
 0.8.2 BETA 3 (Windows only, for testing)
   Pause menu: Tutorial/Controls, with pictures of the controls, what the signs mean
   and how the combat modes work.

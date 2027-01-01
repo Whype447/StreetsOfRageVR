@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.2 BETA 3 (Windows test build)
+STREETS OF RAGE VR 0.8.2 BETA 4 (Windows test build)
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -84,25 +84,32 @@ NEW IN THIS BETA: YOUR HANDS (first person, motion controllers)
               hand: a weapon is equipped, food is eaten. With a weapon in each hand,
               each swings its own.
   Grip        hold to carry the item without using it; a message tells you to pull
-              that trigger to equip or eat it.
-  Throw       let go of the grip while swinging that hand. It flies about a third
-              of the screen and hits as hard as the pipe. Let go gently to drop it.
+              that trigger to equip or eat it. Swing it and it hits. With a weapon
+              equipped, Grip takes it in that hand to drop or throw.
+  Throw       let go of the grip while swinging that hand. It flies about half the
+              screen, hits as hard as the pipe and breaks phone booths and the like.
+              Let go gently to drop it.
   Being hit drops what you carry and the left hand's weapon.
   Vive wands and older Windows MR controllers have no grip here: their grips are
   jump and special.
 
-NEW IN BETA 3
+TUTORIAL
   Pause menu > Tutorial/Controls: pictures of the controls and how things work.
   The flat screen version has a third view, the original 2D game (press V).
 
-NEW IN BETA 2: COMBAT MODE (pause menu > VR Controls, first person only, off by default)
-  COMBAT ASSIST          Look at an enemy: white outline. A punch circle means your
-                         punch will carry you to them. Red outline: out of bounds.
+COMBAT MODE (pause menu > VR Controls, first person only, off by default)
+  COMBAT ASSIST          Look at an enemy: a soft glow round them. A punch circle means
+                         your punch will carry you to them. Red: out of bounds.
   UNINTERRUPTED COMBO    Look at an enemy: yellow circle. Land a punch, then answer
-                         each call (left, right, uppercut) within 1.5 seconds. Nothing
-                         hurts you during a combo. Miss one and combos are off for 5
-                         seconds. Playing with an Xbox controller: triggers are left
-                         and right, A is uppercut.
+                         three calls (left, right, uppercut, straight), 1.8 seconds
+                         each, with either hand. It does the damage of the original's
+                         punch chain, so some enemies survive it. Finish and it carries
+                         you to the next enemy. If you are attacked it waits: hold both
+                         hands up in front of your face to block, then carry on, safe for
+                         3 seconds. Miss a call and combos are off for 5 seconds.
+                         Playing with an Xbox controller: triggers are left and right,
+                         A is uppercut, X is straight, both triggers block.
+
 
 VR CONTROLS
                       Quest, Rift, Pico,      Steam Frame             Index

@@ -388,7 +388,7 @@ def build(level, atlas, quad, tiled, halo, out, light, lamps):
         beam(x, h, z, .2)
         quad(always, [(x - 9, h + 1, z - 4), (x + 9, h + 1, z - 4), (x + 9, h + 1, z + 4), (x - 9, h + 1, z + 4)], "lamp", 2)
     for k, x in enumerate(range(int(x0) + 60, int(x1), st["far_lamps"])):          # lamps across the road
-        z = far + 8; q = lambda *a, **b: quad(inside, *a, **b); out_ = bool(st.get("dead")) and k % 3 == 1
+        z = far + 8; q = lambda *a, **b: quad(inside, *a, **b); out_ = bool(st.get("dead")) and k % 15 in (1, 2, 4, 7, 8, 10, 13, 14)
         for a, b in (((x - 2.5, z), (x + 2.5, z)), ((x, z - 2.5), (x, z + 2.5))): q([(a[0], 212, a[1]), (b[0], 212, b[1]), (b[0], 0, b[1]), (a[0], 0, a[1])], "steel", 1)
         q([(x, 214, z), (x, 214, z - 40), (x, 209, z - 40), (x, 209, z)], "steel", 1); q([(x - 5, 209, z - 44), (x + 5, 209, z - 44), (x + 5, 209, z - 24), (x - 5, 209, z - 24)], *(("black", 1) if out_ else ("lamp", 2)))
         if out_: continue

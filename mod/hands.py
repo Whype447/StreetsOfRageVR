@@ -15,8 +15,12 @@ KNEES = {0x6A, 0x6C, 0x6E}                                          # hitting th
 KICKS = {0x16, 0x42}                                                # jump and attack, without and with a weapon
 WEAPONS = {0x08, 0x09, 0x0A, 0x0B, 0x0C}
 ITEMS = WEAPONS | {0x3F, 0x40, 0x47, 0x48, 0x4B, 0x4C}
-THROW = 107                 # how far a thrown thing goes: a third of the screen
-FLIGHT = 20                 # ticks it takes
+THROW = 160                 # how far a thrown thing goes: half the screen
+FLIGHT = 28                 # ticks it takes
+BREAKS = {0x11, 0x18, 0x19, 0x1B, 0x1C, 0x1D, 0x1F, 0x41, 0x45}      # phone booths and the other things a blow breaks
+SHAKES = {0x11: 10, 0x41: 0x14, 0x19: 0x18, 0x1F: 0x18}                    # the ones that stay a moment, and how long
+SENT = {0x19: (4, 0x101, 4, 0xFFF7), 0x1B: (4, 0x202, 5, 0xFFFA), 0x1C: (4, 0x202, 5, 0xFFFA),   # the ones knocked flying
+        0x1D: (2, 0x101, 4, 0xFFFC), 0x1F: (2, 0x201, 6, 0xFFF9), 0x45: (2, 0x101, 5, 0xFFF6)}
 PIPE = 2                    # health a blow with the pipe takes
 SLOTS = (*range(0xBC80, 0xB880, -0x80), *range(0xBD00, 0xC880, 0x80))
 KEEP = 0x02, 0x04, 0x06, 0x34, 0x50         # parts of a thing that stay with it: looks, how much use is left
@@ -25,6 +29,7 @@ KEEP = 0x02, 0x04, 0x06, 0x34, 0x50         # parts of a thing that stay with it
 class Hands:
     def reset_hands(self):
         self.off, self.carried, self.swap, self.flying, self.settling = None, [None, None], None, [], {}
+        self.landing = []                                    # thrown things waiting for what they broke to be gone
         self.aimed, self.stunned, self.grabbed, self.knee, self.kick = None, False, None, 0, 0
         self.hit_from, self.health_was = None, 0
         self.reset_combat()
@@ -40,12 +45,12 @@ class Hands:
 
     def in_left(self):
         if self.carried[0]: return self.carried[0]["look"]
-        if self.swap: return self.in_hand() if self.weapon is not None else None
+        if self.swap and self.swap["hand"] == 0: return self.in_hand() if self.weapon is not None else None
         return self.off["look"] if self.off else None
 
     def in_right(self):
         if self.carried[1]: return self.carried[1]["look"]
-        if self.swap: return self.swap["right"]["look"] if self.swap["right"] else None
+        if self.swap and self.swap["hand"] == 0: return self.swap["right"]["look"] if self.swap["right"] else None
         return self.in_hand() if self.weapon is not None else None
 
     def takes(self, hand):
@@ -109,19 +114,26 @@ class Hands:
         self.weapon = None
         return item
 
-    # ---------------- the second hand's blows
-    def swing_left(self):
-        """About to punch with the left: if that hand holds a weapon, it goes into the game's hand."""
-        if self.swap: return
-        if not self.off or self.carried[0] or not self.ready: return
+    # ---------------- blows with a weapon that isn't in the game's hand
+    def swing(self, hand):
+        """About to punch: a weapon in the left hand, or one only gripped in either, goes into the game's hand for the blow."""
+        if self.swap or not self.ready: return
+        held = self.carried[hand]
+        item = held if held and held["kind"] in WEAPONS else None if held or hand else self.off
+        if not item: return
         right = self._disarm()
-        if self._arm(self.off): self.swap, self.off = dict(right=right, age=0), None
+        if self._arm(item):
+            self.swap = dict(right=right, age=0, hand=hand, gripped=item is held)
+            if item is held: self.carried[hand] = None
+            else: self.off = None
         elif right: self._arm(right)
 
     def _swap_back(self):
-        """The blow is over: the left weapon comes out of the game's hand and yours goes back."""
-        right = self.swap["right"]; self.swap = None
-        self.off = self._disarm()                        # gone, if it was thrown or knocked away
+        """The blow is over: the weapon comes out of the game's hand and goes back where it was."""
+        swap, self.swap = self.swap, None
+        item, right = self._disarm(), swap["right"]      # gone, if it was thrown or knocked away
+        if swap["gripped"]: self.carried[swap["hand"]] = item
+        else: self.off = item
         if right and not self._arm(right): self._put(right, self.player.x, self.player.ground)
 
     # ---------------- picking up, carrying, using, throwing
@@ -160,6 +172,14 @@ class Hands:
         self.carried[hand] = self._take(slot)
         return True
 
+    def loosen(self, hand):
+        """Grip on an equipped weapon: now it is only held, to drop or throw."""
+        if self.carried[hand] or not self.ready: return False
+        if hand: item = self._disarm()
+        else: item, self.off = self.off, None
+        self.carried[hand] = item
+        return item is not None
+
     def let_go(self, hand, way=None):
         """Open the hand. way: (along the street, up it) thrown that way; None: it just drops at your feet."""
         item = self.carried[hand]
@@ -170,7 +190,7 @@ class Hands:
         dx, dz = way; n = math.hypot(dx, dz); dx, dz = dx / n, dz / n
         best = None
         for t in self.things:                              # a little help: at whoever is nearly in line
-            if not self._hittable(t): continue
+            if not (self._hittable(t) or self._breakable(t)): continue
             ex, ez = t.x - p.x, (t.ground - p.ground) * 2; far = math.hypot(ex, ez)
             if 8 < far < THROW + 16 and (ex * dx + ez * dz) / far > .9 and (best is None or far < best[0]): best = far, ex / far, ez / far
         if best: _, dx, dz = best
@@ -192,6 +212,18 @@ class Hands:
             self._set(t.slot + 0x3E, PLAYER); self._set(t.slot + 0x30, 0x0300)
         elif t.hp < 0: self._finish(t)
 
+    def _breakable(self, t):
+        return t.kind in BREAKS and t.pieces and self.w(t.slot + 0x30) >> 8 == 1 and not self.w(t.slot) & 0x10
+
+    def _break(self, t):
+        """Write what the game itself writes into a thing the moment a punch breaks it."""
+        words = {0x30: 0x0300 if t.kind == 0x11 else 0x0200, 0x3A: 0, 0x3E: PLAYER}
+        if t.kind in SHAKES: words[0x46] = SHAKES[t.kind]; words[0] = self.w(t.slot) | 4
+        if t.kind in SENT:
+            n, turn, rise, up = SENT[t.kind]
+            words.update({0x02: 0, 0x08: n, 0x0C: turn, 0x1C: rise, 0x24: up})
+        for a, v in words.items(): self._set(t.slot + a, v)
+
     def _fly(self):
         for f in list(self.flying):
             f["age"] += 1; k = f["age"] / FLIGHT; f["was"] = f["x"], f["up"], f["ground"]
@@ -199,8 +231,17 @@ class Hands:
             f["up"] = max(0.0, 44 * (1 - k * k) + 14 * math.sin(math.pi * k))
             struck = next((t for t in self.things if self._hittable(t) and abs(t.x - f["x"]) < 18 and abs(t.ground - f["ground"]) < 14), None)
             if struck: self._hit(struck); self.hits = PIPE
+            else:
+                struck = next((t for t in self.things if self._breakable(t) and abs(t.x - f["x"]) < 20 and abs(t.ground - f["ground"]) < 22), None)
+                if struck: self._break(struck); self.hits = 1
             if struck or f["age"] >= FLIGHT:
-                self.flying.remove(f); self._put(f["item"], f["x"], f["ground"])
+                self.flying.remove(f)
+                # the game clears places in its list as a thing breaks: wait, or what you threw is swept up with it
+                if struck and not struck.foe: self.landing.append([40, f["item"], f["x"], f["ground"]])
+                else: self._put(f["item"], f["x"], f["ground"])
+        for d in list(self.landing):
+            d[0] -= 1
+            if d[0] <= 0: self.landing.remove(d); self._put(*d[1:])
 
     def _blow_from(self):
         """(along the street, up it) from you to whoever just hit you. The game turns you to face a blow."""

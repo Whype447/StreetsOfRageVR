@@ -83,6 +83,67 @@ def build(atlas, stand=True):
     return np.array(out, np.float32)
 
 
+# ---- or, half the time, down in the street: one car, two lamps, two signs, and black beyond them
+POSTS = (-122, -150), (124, -268)                            # the two lamps: across, away
+
+
+def street(atlas):
+    """The same picture on its legs in the middle of a quiet road. Much less of it than the roof."""
+    import street as road_things
+    rng, out = random.Random(4), []
+    def lit(x, y, z, shade):
+        """Black towards the sides and far off; brighter under a lamp."""
+        if shade > 1.5: return shade
+        fade = min(1.0, max(0.0, (330 - math.hypot(x * 1.25, z * .8)) / 150))
+        pool = max(max(0.0, 1 - math.dist((x, z), (px * .8, pz)) / 120) * max(0.0, 1 - max(0.0, y - FLOOR) / 230) for px, pz in POSTS)
+        return min(1.45, shade * fade * (.75 + 1.0 * pool))
+    def quad(p, name, shade, px=None, corners=None):
+        x, y, w, h = atlas.at[name]; u0, v0, u1, v1 = px or (0, 0, w, h)
+        for q, (u, v) in zip(p, corners or ((u0, v0), (u1, v0), (u1, v1), (u0, v1))): out.append((*q, x + u, y + v, lit(*q, shade)))
+    def flat(x0, x1, z0, z1, y, name, shade):                # small tiles, so the light falls off smoothly
+        for x in range(x0, x1, 32):
+            for z in range(z0, z1, 32): a, b = min(x1, x + 32), min(z1, z + 32); quad([(x, y, z), (a, y, z), (a, y, b), (x, y, b)], name, shade, (0, 0, a - x, b - z))
+    def wall(p, q, low, high, name, shade):
+        n = math.dist(p, q); d = 0; at = lambda e: (p[0] + (q[0] - p[0]) * e / n, p[1] + (q[1] - p[1]) * e / n)
+        while d < n:
+            e = min(n, d + 32); (ax, az), (bx, bz) = at(d), at(e); y = low
+            while y < high:
+                t = min(high, y + 32); u = d % 96; quad([(ax, t, az), (bx, t, bz), (bx, y, bz), (ax, y, az)], name, shade, (u, 0, u + e - d, t - y)); y = t
+            d = e
+    end, kerb, side = -352, 130, 190
+    flat(-kerb, kerb, end, 256, FLOOR - 4, "asphalt", .9)
+    for m in (-1, 1):
+        flat(*sorted((m * kerb, m * side)), end, 256, FLOOR, "paving", .95)
+        wall((m * kerb, end), (m * kerb, 256), FLOOR - 4, FLOOR, "kerbstone", .8)
+        for z in range(-96, 160, 64): quad([(m * 3 - 1.5, FLOOR - 3.6, z), (m * 3 + 1.5, FLOOR - 3.6, z), (m * 3 + 1.5, FLOOR - 3.6, z + 34), (m * 3 - 1.5, FLOOR - 3.6, z + 34)], "yellow", 1.1)
+        # a front on each side, and one across the end
+        wall((m * side, end), (m * side, 128), FLOOR, 130 if m < 0 else 96, "brick" if m < 0 else "brickb", 1.1)
+        for z in (-230, -140, -50, 40):
+            for y in (10, 72) if m < 0 else (10,):
+                w, h = atlas.at["win_dark"][2:]; name = "win_lit" if rng.random() < .22 else rng.choice(("win_dark", "win_dark", "win_blind"))
+                quad([(m * (side - 2), y + h, z - w / 2), (m * (side - 2), y + h, z + w / 2), (m * (side - 2), y, z + w / 2), (m * (side - 2), y, z - w / 2)], name, 1.15)
+    wall((-side, end), (side, end), FLOOR, 150, "brickc", 1.05)
+    for name, x, z, y, across in (("diner_p", -side + 5, -150, 52, False), ("club_p", 148, end + 5, 44, True)):       # just two signs
+        w, h = atlas.at[name][2:]; k = 56 / h; w, h = w * k / 2, h * k
+        p = [(x - w, y + h, z), (x + w, y + h, z), (x + w, y, z), (x - w, y, z)] if across else [(x, y + h, z + w), (x, y + h, z - w), (x, y, z - w), (x, y, z + w)]
+        quad(p, name, 1.9)
+    for px, pz in POSTS:
+        m = 1 if px > 0 else -1; head = px - m * 30
+        for a, b in (((px - 2, pz), (px + 2, pz)), ((px, pz - 2), (px, pz + 2))): quad([(a[0], 94, a[1]), (b[0], 94, b[1]), (b[0], FLOOR, b[1]), (a[0], FLOOR, a[1])], "steel", 1.3)
+        quad([(px, 96, pz), (head, 96, pz), (head, 92, pz), (px, 92, pz)], "steel", 1.3)
+        quad([(head - 8, 92, pz - 5), (head + 8, 92, pz - 5), (head + 8, 92, pz + 5), (head - 8, 92, pz + 5)], "lamp", 2)
+        quad([(head - 8, 92, pz), (head + 8, 92, pz), (head + 8, 87, pz), (head - 8, 87, pz)], "lamp", 2)
+    cx, cz = 118, -215                                       # one car at the kerb, nose away from you
+    def turned(p, name, shade, px=None, corners=None): quad([(cx + (z - cz), y, cz - (x - cx)) for x, y, z in p], name, shade, px, corners)
+    road_things.car(turned, "wine", cx, cz, FLOOR - 4, 1)
+    # ---- the picture's frame, as on the roof, standing on the road
+    z, w, h = -FAR - 1.5, WIDE / 2, TALL / 2
+    quad([(-w - 2, h + 2, z), (w + 2, h + 2, z), (w + 2, -h - 1, z), (-w - 2, -h - 1, z)], "black", 1)
+    for a, b, c, d in ((-w - 3, h, w + 3, h + 3), (-w - 3, -h - 1, w + 3, -h), (-w - 3, -h, -w, h), (w, -h, w + 3, h)): quad([(a, d, z + 1.6), (c, d, z + 1.6), (c, b, z + 1.6), (a, b, z + 1.6)], "chrome", .8)
+    for x in (-w - 6, w + 6): quad([(x - 3, h + 8, z), (x + 3, h + 8, z), (x + 3, FLOOR - 4, z), (x - 3, FLOOR - 4, z)], "steel", .9); quad([(x - 4, h + 10, z + 1), (x + 4, h + 10, z + 1), (x + 4, h + 8, z + 1), (x - 4, h + 8, z + 1)], "chrome", 1)
+    return np.array(out, np.float32)
+
+
 # ---- the cheats are unlocked: fireworks over the picture and the city, and a message in front of them
 PARTY = 4.0                                                  # seconds
 NEWS = "CONGRATULATIONS,", "YOU UNLOCKED CHEATS"
