@@ -4,6 +4,7 @@ Addresses are for the World (Rev A) ROM."""
 import collections, ctypes as C, hashlib, json, math, os, struct, sys, zlib
 import numpy as np
 import debug, font
+from hands import Hands, HURT, HOLDING
 os.environ.setdefault("PYOPENGL_ERROR_CHECKING", "0")    # much faster drawing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -87,8 +88,8 @@ class Thing:
     __slots__ = "slot kind x ground height face hp tile pieces pos prev sure foe".split()
 
 
-class Game:
-    VSRAM = VSRAM
+class Game(Hands):
+    VSRAM, SMASHED = VSRAM, SMASHED
     def __init__(self, rom, sound=True):
         if not os.path.exists(CORE): sys.exit("The emulator core (genesis_plus_gx_libretro) is missing from this folder")
         self.pad, self._pic = set(), np.zeros((224, 320), np.uint16)
@@ -143,6 +144,7 @@ class Game:
         self.began, self.saved_stage, self.wants_continue = False, None, False
         self.beaten = None                                   # how hard it was, once the game has been finished
         self.was_held, self.push, self.push_way = set(), 0, set()
+        self.reset_hands()
         self.last_save = self._read_save()
         self.step(set())
 
@@ -173,11 +175,13 @@ class Game:
     def _poke(self, a, v): v = int(v) & 0xFFFF; self.pokes[a + 1], self.pokes[a] = v >> 8, v & 255
 
     # ---- one tick of the game
-    def punch(self, stick=()):
-        """Throw a punch; first turn the character to where you are looking."""
+    def punch(self, stick=(), hand=None):
+        """Throw a punch; first turn the character to where you are looking. hand: 0 the left, if that matters."""
         if len(self.queue) > 9 or self.paused: return
+        if self.playing and self.stunned: return             # nothing doing until you have recovered
+        if hand == 0: self.swing_left()
         if self.cheats["ko"] and self.playing and not self.knock: self.knock = 9
-        turned = self.long_arms and self.playing and self._reach()
+        turned = self.long_arms and self.playing and self.act not in HOLDING and self._reach()
         if self.playing and self.face != self.want_face and (turned or not ({LEFT, RIGHT} & set(stick))):
             self.queue.extend([{RIGHT if self.want_face > 0 else LEFT}] * 2)
         self.queue.extend([{B}] * 3 + [set()] * 2)
@@ -244,6 +248,7 @@ class Game:
     def _restore(self, data):
         self.core.retro_unserialize(data, len(data)); self.queue.clear(); self.epoch += 1; self.lean = 0, 0; self.calling = False
         self.born, self.hp_seen, self.things, self.clock, self.start_x = {}, {}, [], None, None
+        self.reset_hands()
 
     def _one_at_a_time(self, held):
         """A push of the stick moves one line; holding it repeats at an easy pace."""
@@ -411,7 +416,8 @@ class Game:
 
     def in_hand(self):
         """What you hold, as it looks now."""
-        return next((self.looks(t) for t in self.things if self._yours(t.slot)), self.weapon)
+        s = self.w(PLAYER + 0x5E)
+        return 0x109 if self.weapon == 0x09 and self.long(s + 4) == SMASHED else self.weapon
 
     def _yours(self, slot): return slot != PLAYER and self.w(slot) >> 8 in WEAPONS and self.holder(slot) == PLAYER
 
@@ -463,6 +469,7 @@ class Game:
             self.lean, self.calling = (0, 0), False
             self.things, self.player, self.loose, self.foes, self.born, self.weapon = [], None, [], [], {}, None
             self.guests = {}; self.wanted.clear(); self.knock, self.pickup, self.stood = 0, None, None
+            self.reset_hands()
             if self.mode == SELECT: self.began, self.saved_stage = True, None      # choosing a fighter: a real game
             if self.mode == MENU:
                 self.menu_line = self.w(MENU_LINE); self.rush = False; self.menu_age += 1
@@ -475,7 +482,7 @@ class Game:
         self.menu_age = 0
         self.paused = bool(self.w(PAUSED) >> 8)
         scene = (self.w(ROUND) & 7, self.w(SECTION))
-        if self.scene is None or scene[0] != self.scene[0]: self.start_x = None; self.saved_stage = self.saved_stage if self.began else None
+        if self.scene is None or scene[0] != self.scene[0]: self.reset_hands(); self.start_x = None; self.saved_stage = self.saved_stage if self.began else None
         self.scene, self.hero, self.partner = scene, min(2, self.w(0xFF1E) >> 8), self.w(0xFF1E) & 255      # who you play: Axel, Adam, Blaze
         self.cam = (self.w(CAM_X), self.sw(CAM_Y))
         self.where = self.where if self.calling else self.cam[0]      # where the picture was before the call
@@ -485,8 +492,9 @@ class Game:
             self.lean_for -= 1
             if self.lean_for <= 0: self._shift(-self.lean[0], -self.lean[1]); self.lean = 0, 0
         self.dropping = self.w(PLAYER + 0x30) >> 8 == 0x52     # falling into the street as a round starts
-        self.weapon = next((t.kind for t in self.things if self._yours(t.slot)), None)      # what you are holding
-        self.pickup = self._near_pickup()
+        self.weapon = self.wielding()                         # what you are holding
+        self._hands_tick()
+        self.pickup = next((t for t in self.items() if t.slot == self.aimed), None) or self._near_pickup()
         self._watch_foes()
         self._debug()
         self._camera()

@@ -1,4 +1,4 @@
-STREETS OF RAGE VR 0.8.1
+STREETS OF RAGE VR 0.9.0 BETA 1 (Windows test build)
 A fan-made VR mod for the Mega Drive game. You need your own copy of the game file:
     Streets of Rage (World) (En,Ja) (Rev A).md        524,288 bytes, CRC32 4052E845
 The name may differ, and .bin, .gen or a .zip are fine too, but no other version works.
@@ -72,6 +72,24 @@ HEADSETS
   yet. An Xbox controller works with every one of them: pause menu > Play with.
   Buttons wrong? SteamVR lets you change them: Settings > Controllers > Manage bindings.
 
+
+NEW IN THIS BETA: BEING HIT
+  While you can't attack, the screen is faintly red and your hands guard your face.
+  In first person the left or right edge glows: turn that way, the shorter way round,
+  to face the attacker. No edge glows if they are already in front of you.
+
+NEW IN THIS BETA: YOUR HANDS (first person, motion controllers)
+  Point       aim a hand at an item on the ground near you: it lights up.
+  Trigger     (RT / R2 right hand, LT / L2 left) takes what you point at with that
+              hand: a weapon is equipped, food is eaten. With a weapon in each hand,
+              each swings its own.
+  Grip        hold to carry the item without using it; a message tells you to pull
+              that trigger to equip or eat it.
+  Throw       let go of the grip while swinging that hand. It flies about a third
+              of the screen and hits as hard as the pipe. Let go gently to drop it.
+  Being hit drops what you carry and the left hand's weapon.
+  Vive wands and older Windows MR controllers have no grip here: their grips are
+  jump and special.
 
 VR CONTROLS
                       Quest, Rift, Pico,      Steam Frame             Index

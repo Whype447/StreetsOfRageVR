@@ -11,6 +11,8 @@ from OpenGL.GL import *
 import pad
 import render as R
 from game import *
+from feel import Feel, guard, blend
+from hands import WEAPONS as CAN_EQUIP
 from menu import Menu, act_on, load as load_settings, save as save_settings, FIRST, THIRD, THEATRE, SPAWNS, INPUTS
 from sor1_3d import walk, look_side
 
@@ -58,6 +60,7 @@ def on_drawn(): """Set by start.py: the first picture went to the headset."""
 V, F, BOOL, POSE, BUZZ = (xr.ActionType.VECTOR2F_INPUT, xr.ActionType.FLOAT_INPUT, xr.ActionType.BOOLEAN_INPUT,
                           xr.ActionType.POSE_INPUT, xr.ActionType.VIBRATION_OUTPUT)
 KINDS = dict(move=V, turn=V, punch_l=F, punch_r=F, jump=BOOL, special=BOOL, start=BOOL, view=BOOL, recentre=BOOL,
+             grab_l=F, grab_r=F,
              grip_l=POSE, grip_r=POSE, aim_l=POSE, aim_r=POSE, buzz_l=BUZZ, buzz_r=BUZZ)
 COMMON = dict(grip_l="left/input/grip/pose", grip_r="right/input/grip/pose", aim_l="left/input/aim/pose",
               aim_r="right/input/aim/pose", buzz_l="left/output/haptic", buzz_r="right/output/haptic")
@@ -173,15 +176,20 @@ def make_actions(ctx, names):
         action_type=k, action_name=n, localized_action_name=n.replace("_", " "))) for n, k in KINDS.items()}
     for profile, (needs, sets) in PROFILES.items():
         if needs and needs not in names: continue
-        binds = [xr.ActionSuggestedBinding(acts[n], xr.string_to_path(ctx.instance, "/user/hand/" + p))
-                 for s in sets for n, p in s.items()]
-        try:
-            xr.suggest_interaction_profile_bindings(ctx.instance, xr.InteractionProfileSuggestedBinding(
-                interaction_profile=xr.string_to_path(ctx.instance, profile),
-                count_suggested_bindings=len(binds),
-                suggested_bindings=(xr.ActionSuggestedBinding * len(binds))(*binds)))
-        except xr.exception.XrException as e:
-            print("Controller type skipped:", profile.split("/")[-1], type(e).__name__)
+        # the grip buttons, where they aren't already jump and special; not every kind names them the same way
+        gripped = sets[0].get("punch_l") == STICKS["punch_l"] and "squeeze" not in sets[0]["jump"]
+        for way in (("value", "click", None) if gripped else (None,)):
+            extra = [dict(grab_l="left/input/squeeze/" + way, grab_r="right/input/squeeze/" + way)] if way else []
+            binds = [xr.ActionSuggestedBinding(acts[n], xr.string_to_path(ctx.instance, "/user/hand/" + p))
+                     for s in sets + extra for n, p in s.items()]
+            try:
+                xr.suggest_interaction_profile_bindings(ctx.instance, xr.InteractionProfileSuggestedBinding(
+                    interaction_profile=xr.string_to_path(ctx.instance, profile),
+                    count_suggested_bindings=len(binds),
+                    suggested_bindings=(xr.ActionSuggestedBinding * len(binds))(*binds)))
+                break
+            except xr.exception.XrException as e:
+                if way is None: print("Controller type skipped:", profile.split("/")[-1], type(e).__name__)
     return acts
 
 
@@ -470,6 +478,9 @@ class Play:
         self.was_playing, self.shown_view, self.wait_release = False, self.set["view"], False
         self.menu_at, self.shade, self.moving, self.aim, self.blink = np.eye(4), 0.0, False, None, 0.0
         self.cam_was = self.cam_now = (0.0, 0.0)
+        self.feel = Feel(view)
+        self.grips, self.trail, self.mute = [False, False], [[], []], [0.0, 0.0]
+        self.pointing, self.guarding, self.holding, self.hold_at = [None, None], 0.0, 0.0, [None, None]
         self.head_space = xr.create_reference_space(ctx.session, xr.ReferenceSpaceCreateInfo(
             reference_space_type=xr.ReferenceSpaceType.VIEW))
 
@@ -514,6 +525,11 @@ class Play:
         if here: self.controls(yaw, when)
         else:
             for fist in self.fists: fist.pose = None
+        first = g.playing and self.set["view"] == FIRST and not g.demo
+        ease = min(1.0, self.dt * 14)
+        self.guarding += ((1.0 if first and g.stunned else 0.0) - self.guarding) * ease
+        self.holding += ((1.0 if first and g.grabbed and not g.stunned else 0.0) - self.holding) * ease
+        if first and g.grabbed: self.hold_at = self.take_hold(g.grabbed)
         self.shade += ((.96 if self.moving and self.set["vignette"] and self.set["view"] == FIRST and g.playing else 0) - self.shade) * min(1, self.dt * 9)
         self.blink = max(0.0, self.blink - self.dt * 6)
         want = heading(self.head)                            # the health bars drift along to stay in front of you: the same for both eyes
@@ -541,6 +557,7 @@ class Play:
         stick = lambda n: (lambda q: (q.x, q.y))(xr.get_action_state_vector2f(ctx.session, info(n)).current_state)
         button = lambda n: bool(xr.get_action_state_boolean(ctx.session, info(n)).current_state)
         trigger = lambda n: xr.get_action_state_float(ctx.session, info(n)).current_state > .6
+        squeeze = lambda n, was: xr.get_action_state_float(ctx.session, info(n)).current_state > (.35 if was else .7)
         hands = []
         for h in "lr":
             grip, aim = self.locate(self.spaces["grip_" + h], when), self.locate(self.spaces["aim_" + h], when)
@@ -549,9 +566,10 @@ class Play:
         p = self.pad()                                       # an Xbox controller counts as well
         self.act(yaw, when, pad.louder(stick("move"), p["move"]), pad.louder(stick("turn"), p["turn"]),
                  {n: button(n) or p[n] for n in ("jump", "special", "start", "view", "recentre")},
-                 (trigger("punch_l") or p["punch_l"], trigger("punch_r") or p["punch_r"]), hands)
+                 (trigger("punch_l") or p["punch_l"], trigger("punch_r") or p["punch_r"]), hands,
+                 (squeeze("grab_l", self.grips[0]), squeeze("grab_r", self.grips[1])))
 
-    def act(self, yaw, when, move, turn, down, squeeze, hands):
+    def act(self, yaw, when, move, turn, down, squeeze, hands, grips=(False, False)):
         """Turn the state of both controllers into what happens."""
         g, s, menu = self.g, self.set, self.menu
         hit = [self.pressed("trigger" + h, q) for h, q in zip("lr", squeeze)]
@@ -591,12 +609,82 @@ class Play:
             for on, b in ((my > .45, UP), (my < -.45, DOWN), (mx < -.45, LEFT), (mx > .45, RIGHT)):
                 if on: self.held.add(b)
             g.want_face = 1 if RIGHT in self.held else -1 if LEFT in self.held else g.face
-        # ---- fists
+        # ---- your hands: pointing, picking up, throwing, punching
+        now = when / 1e9
+        if not first and (g.off or any(g.carried)): g.drop_all()       # two hands full is a first person thing
+        items = g.items() if first and self.by_hand and not g.demo else []
+        self.pointing = [self.pointed(hands[i], items) if hands[i] is not None and g.takes(i) else None for i in (0, 1)]
+        g.aimed = self.pointing[1] if self.pointing[1] is not None else self.pointing[0]
         for i in (0, 1):
-            if hands[i] is not None: hit[i] |= self.fists[i].seen(when / 1e9, hands[i], self.head, s["big_punch"] or not first) and g.playing
+            self.mute[i] = max(0.0, self.mute[i] - self.dt)
+            if hands[i] is not None: self.trail[i] = ([q for q in self.trail[i] if now - q[0] < .12] or self.trail[i][-1:]) + [(now, hands[i][:3, 3].copy())]     # never fewer than two, however slow the frames
+            was, self.grips[i] = self.grips[i], bool(grips[i])
+            if first and self.by_hand:
+                if self.grips[i] and not was:
+                    aim = self.pointing[i] if self.pointing[i] is not None else g.pickup.slot if g.pickup else None
+                    if aim is not None and g.grip(i, aim): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .5, 40)
+                elif was and not self.grips[i] and g.carried[i]:
+                    g.let_go(i, self.throw_way(i)); self.mute[i] = .45           # the swing of a throw isn't a punch
+            swung = hands[i] is not None and self.fists[i].seen(now, hands[i], self.head, s["big_punch"] or not first) and g.playing
+            if hit[i] and first and (g.carried[i] or self.pointing[i] is not None):       # the trigger takes, equips or eats
+                if g.use(i, self.pointing[i]): buzz(self.ctx, self.acts["buzz_" + "lr"[i]], .6, 50); self.mute[i] = .3
+                hit[i] = False
+            hit[i] |= swung and not g.carried[i] and not self.mute[i]
             if hit[i]:
-                if g.playing: self.last_fist = i; g.punch(self.held)
+                if g.playing: self.last_fist = i; g.punch(self.held, i if first else None)
                 else: g.queue.extend([{START}] * 4 + [set()] * 4)
+
+    def bearing(self):
+        """Which way from where you are looking the last blow came: 0 ahead, + right."""
+        if not self.g.hit_from or not self.g.player: return None
+        dx, dz = self.g.hit_from; v = self.body_room()[:3, :3] @ (dx, 0, dz * R.ZS)
+        right, ahead = self.head[:3, 0] * (1, 0, 1), -self.head[:3, 2] * (1, 0, 1)
+        return math.atan2(v @ right / (np.linalg.norm(right) or 1), v @ ahead / (np.linalg.norm(ahead) or 1))
+
+    def body_room(self):
+        g = self.g; x, up, z = g.player.pos
+        return self.body.to_room(x, up, z * R.ZS)
+
+    def pointed(self, hand, items):
+        """Which thing in the street this controller points at, if any."""
+        g = self.g; o, d = hand[:3, 3], -hand[:3, 2]
+        if not items or not g.player or d[1] > -.12: return None
+        room, p, best = self.body_room(), g.player, None
+        for t in items:
+            if math.hypot(t.x - p.x, (t.ground - p.ground) * R.ZS) > 130: continue
+            v = (room @ (t.x, 5.0, t.ground * R.ZS, 1))[:3] - o
+            away = math.acos(max(-1.0, min(1.0, float(v @ d) / (np.linalg.norm(v) + 1e-6))))
+            if away < math.radians(13) and (best is None or away < best[0]): best = away, t.slot
+        return best[1] if best else None
+
+    def throw_way(self, i):
+        """Which way the hand was moving when it opened, in the game's street. None: it wasn't a throw."""
+        trail = self.trail[i]
+        if len(trail) < 2 or not .005 < trail[-1][0] - trail[0][0] < .5 or not self.g.player: return None
+        v = (trail[-1][1] - trail[0][1]) / (trail[-1][0] - trail[0][0])
+        if np.linalg.norm(v * (1, 0, 1)) < .9: return None
+        turn = self.body_room()[:3, :3] * PX
+        way = turn.T @ v
+        return float(way[0]), float(way[2])
+
+    def take_hold(self, e):
+        """Where your two hands go, in the room, to have hold of someone."""
+        g = self.g; p = g.player
+        top = min((q[1] for q in e.pieces), default=0) + g.cam[1]
+        tall = max(36.0, min(80.0, e.ground - top - e.height))
+        dx, dz = e.x - p.x, (e.ground - p.ground) * R.ZS; n = math.hypot(dx, dz) or 1; dx, dz = dx / n, dz / n
+        shake = math.sin(g.tick * 1.9) * 1.2 if g.knee else 0.0
+        room = self.body_room(); turn = room[:3, :3] * PX
+        ahead = turn @ np.array((dx, -.1, dz)); ahead /= np.linalg.norm(ahead)
+        back = -ahead; side = np.cross((0, 1.0, 0), back); side /= np.linalg.norm(side)
+        out = []
+        mid = (min(q[0] for q in e.pieces) + max(q[0] + q[2] * 8 for q in e.pieces)) / 2 + g.cam[0] if e.pieces else e.x
+        eye = self.head[:3, 3]; far = max(0.0, 20 - n)                # right on top of them: still hold them out where you can see
+        for s in (-1, 1):
+            at = (mid + dx * far - dz * 9 * s, e.height + tall * .74 + shake, e.ground * R.ZS + dz * far + dx * 9 * s, 1)
+            m = np.eye(4); m[:3, 0], m[:3, 1], m[:3, 2] = side, np.cross(back, side), back; m[:3, 3] = eye + ((room @ at)[:3] - eye) * .68    # on the line from your eyes to their shoulders
+            out.append(m @ R.turn_z(s * .45))
+        return out
 
     def use_menu(self, move, turn, tap, trigger):
         m = self.menu
@@ -642,8 +730,15 @@ class Play:
         t = min(1.0, self.owed)
         if s["view"] == THEATRE: self.draw_theatre(see, cam, t)
         else: self.draw_world(see, cam, t)
-        for i, fist in enumerate(self.fists):
-            if fist.pose is not None and not (g.playing and g.demo): view.hand(i, see @ fist.pose @ R.scale(HAND / PX))
+        first = s["view"] == FIRST and not g.demo
+        body = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.scale(1 / PX)
+        if first: self.feel.legs(body)
+        if not (g.playing and g.demo):
+            if first and self.holding > .5: glClear(GL_DEPTH_BUFFER_BIT)      # your grip is never lost inside their picture
+            for i in (0, 1): self.draw_hand(see, i)
+        if first:
+            if g.stunned: self.feel.hurt(lens, self.bearing())
+            self.draw_note(see)
         if s["map"] == "WRIST" and self.fists[0].pose is not None:       # worn like a watch, top of the left arm
             watch = see @ self.fists[0].pose @ R.scale(HAND / PX) @ R.translate(0, 1.75, 6.9) @ R.turn_x(-math.pi / 2)
             strap = []; R.box(strap, -2.0, 2.0, -1.4, 1.4, -.30, -.05, (.05, .05, .07)); R.box(strap, -1.65, 1.65, -.9, .9, -3.4, -.3, (.10, .10, .13))
@@ -660,7 +755,8 @@ class Play:
         else: far = self.set["zoom"] / 80; room = (self.body.ahead() @ R.translate(0, -1.3 * far, -3.3 * far) @ R.scale(1 / PX) @ R.translate(-x, -R.EYE, -z))
         eye_at = (np.linalg.inv(room) @ cam[:, 3])[:3]
         view.scene(see @ room, eye_at, t, not first)
-        if self.set["pickups"]: view.pickup(see @ room)
+        if g.stunned and not first: self.feel.hurt_over(see @ room, eye_at, (x, up + 82, z))
+        if self.set["pickups"] or g.aimed is not None: view.pickup(see @ room)
         if self.aim and first: self.draw_aim(see @ room)
         panel = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(-.52, .74, -2.0) @ R.scale(1.7 / g.width)
         if g.away: return view.cutaway(see @ R.translate(*self.head[:3, 3]) @ R.turn_y(self.panel) @ R.translate(0, .02, -2.2) @ R.scale(1.85))      # the police car, on a big screen of its own
@@ -668,6 +764,33 @@ class Play:
         up = self.set["map"] == "HEALTH BAR" or self.set["map"] == "WRIST" and not self.by_hand
         if self.set["pickups"]: view.item(panel @ R.translate(106 if up else 36, -74, 0), 20)
         if up: view.radar(panel @ R.translate(48, -84, 0), 34, self.map_yaw())
+
+    def draw_hand(self, see, i):
+        """Where you hold it; or up in front of your face while hit, or on whoever you have hold of."""
+        pose, reach = self.fists[i].pose, None
+        if self.guarding > .02:
+            up = self.head @ guard(i)
+            pose = blend(pose, up, self.guarding) if pose is not None else up if self.guarding > .3 else None
+        if self.holding > .02 and self.hold_at[i] is not None:
+            on = self.hold_at[i]
+            pose = blend(pose, on, self.holding) if pose is not None else on if self.holding > .3 else None
+            if self.holding > .5: reach = 30
+        if pose is not None: self.view.hand(i, see @ pose @ R.scale(HAND / PX), reach)
+
+    def draw_note(self, see):
+        """What the triggers and grips would do just now."""
+        g = self.g
+        if g.paused or self.menu.open: return
+        lines = []
+        for i, t in ((0, "LT"), (1, "RT")):
+            held = g.carried[i]
+            if held: lines.append(f"PULL {t} TO " + ("EQUIP" if held["kind"] in CAN_EQUIP else "EAT" if held["kind"] in (0x47, 0x4B) else "TAKE"))
+            elif self.pointing[i] is not None: lines.append(f"{t} TAKE   GRIP HOLD")
+        if not lines: return
+        wide = max(len(q) for q in lines) * 4 + 6; tall = len(lines) * 12 + 4
+        at = see @ R.translate(*self.head[:3, 3]) @ R.turn_y(heading(self.head)) @ R.translate(0, -.30, -1.15) @ R.scale(.0024)
+        self.view.draw_flat(at, [(-wide, 6, 0, .02, .02, .08, .7), (wide, 6, 0, .02, .02, .08, .7), (wide, -tall, 0, .02, .02, .08, .7), (-wide, -tall, 0, .02, .02, .08, .7)], True, True)
+        self.view.words(at, [(-len(q) * 4, -1 + i * 12, q) for i, q in enumerate(lines)])
 
     def map_yaw(self):
         """Up on the map: where you look in first person, up the screen in the other views."""
@@ -704,5 +827,7 @@ class Play:
         back = min(R.line_at(lv["wall"], q) for q in (cx, mid, cx + g.width)) * R.ZS - 46
         lo, hi = (cx, -8.0, back), (cx + g.width, 126.0, front)
         room = ahead @ R.translate(0, -.60, -.66) @ R.scale(1 / TABLE) @ R.translate(-mid, 0, -front)
-        view.tabletop(see @ room, (np.linalg.inv(room) @ cam[:, 3])[:3], t, lo, hi)
+        table_eye = (np.linalg.inv(room) @ cam[:, 3])[:3]
+        view.tabletop(see @ room, table_eye, t, lo, hi)
+        if g.stunned and g.player: x, up, z = g.player.pos; self.feel.hurt_over(see @ room, table_eye, (x, up + 82, z * R.ZS))
         if self.set["pickups"]: view.pickup(see @ room); view.item(screen @ R.translate(-b - .13, .40, 0) @ R.scale(.01), 11)

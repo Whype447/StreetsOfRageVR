@@ -1,5 +1,18 @@
 WHAT CHANGED, BUILD BY BUILD
 
+0.9.0 BETA 1 (Windows only, for testing)
+  While you are hit: a faint red screen with a red bang, and your hands guard your
+  face until you can attack again. In other views the red bang is over your head.
+  In first person the left or right side glows, whichever is the shorter turn to
+  face the attacker.
+  The yellow hit bangs are drawn in front of enemies.
+  First person: point at an item and pull a trigger to equip or eat it with that
+  hand, a weapon in each hand if you like. Grip carries an item; throw it by letting
+  go while swinging.
+  First person: your hands take hold of a grabbed enemy, and your knees show.
+  Jump attacks show your legs kicking.
+  Phone boxes: no more copy left standing when hit; the one that flies off flashes.
+
 0.8.1
   The police special works as in the original, in every view: the picture runs back
   down the street, stops at the police car, shows the bazooka being fired and

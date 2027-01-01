@@ -134,6 +134,8 @@ def flat(game):
 
 def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_map=True, show_pickups=True, zoom=100):
     import numpy as np
+    from feel import Feel
+    feel = getattr(view, "feel", None) or Feel(view); view.feel = feel
     w, h = size
     view.clear()
     lens = lambda fov, n=2, f=4000: (lambda s: R.frustum(-s * w / h, s * w / h, -s, s, n, f))(n * math.tan(math.radians(fov) / 2))
@@ -155,12 +157,20 @@ def draw_flat(game, view, R, size, first, yaw, pitch, swing, t, menu=None, show_
         glClear(GL_DEPTH_BUFFER_BIT)
         for i, s in enumerate((-1, 1)):
             jab = math.sin(math.pi * swing[i] / 12)
-            m = lens(75) @ R.translate(s * (9 - 6 * jab), -11 + 6 * jab, -19 - 16 * jab) @ R.turn_y(s * .12) @ R.turn_x(.15 - .1 * jab) @ R.scale(.76)
-            view.hand(i, m)
+            m = R.translate(s * (9 - 6 * jab), -11 + 6 * jab, -19 - 16 * jab) @ R.turn_y(s * .12) @ R.turn_x(.15 - .1 * jab)
+            if game.stunned: m = R.translate(s * 5, -6.5, -17) @ R.turn_y(s * .22) @ R.turn_x(1.25)   # up in front of your face
+            view.hand(i, lens(75) @ m @ R.scale(.76))
+        feel.legs(lens(75) @ R.turn_x(-pitch))
+        if game.stunned:
+            bearing = None
+            if game.hit_from:
+                v = R.turn_y(-(yaw - math.pi / 2))[:3, :3] @ (game.hit_from[0], 0, game.hit_from[1] * R.ZS); bearing = math.atan2(v[0], -v[2])
+            feel.hurt(lens(75) @ R.scale(30), bearing)
     else:
         eye = (x + 10, 160, max(216 * R.ZS + 190, z + 262))     # backs away as you walk towards it, so your feet stay in the picture
         mvp = lens(math.degrees(2 * math.atan(math.tan(math.radians(23)) * zoom / 80))) @ R.turn_x(.24) @ R.translate(*(-c for c in eye)); view.scene(mvp, eye, t, True)
         if show_pickups: view.pickup(mvp)
+        if game.stunned: feel.hurt_over(mvp, eye, (x, up + 82, z))
     if game.away: return view.cutaway(np.array([[1.85 * h / w, 0, 0, 0], [0, 1.85, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
     s = 2 / game.width * min(1, 1.45 * h / w)
     view.hud(np.array([[s, 0, 0, -.98], [0, s * w / h, 0, 1], [0, 0, -1e-6, 0], [0, 0, 0, 1.0]]))

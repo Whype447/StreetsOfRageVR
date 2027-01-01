@@ -416,6 +416,9 @@ def turn_y(a):
 def turn_x(a):
     c, s = math.cos(a), math.sin(a)
     return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1.0]])
+def turn_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
 def frustum(l, r, b, t, n, f):
     return np.array([[2 * n / (r - l), 0, (r + l) / (r - l), 0], [0, 2 * n / (t - b), (t + b) / (t - b), 0],
                      [0, 0, -(f + n) / (f - n), -2 * f * n / (f - n)], [0, 0, -1, 0]])
@@ -735,12 +738,14 @@ def fist(side, arm=13, hero=0):
     return a
 
 
+PX_HAND = .30
 FIG = (3, 3, 3, 2, 3, 4, 1)
 CELL_W, CELL_H, CELLS = 160, 128, 24      # room for each fighter's picture
 BULGE = 8.5                               # how far the fighters bulge towards you
 LURK = 62                                                    # how far inside a garage someone waits behind the shutter
 FINE = 4                                  # their pictures are redrawn this much finer, with clean diagonals
 WOMEN = {0x26, 0x5A, 0x5B}                # slimmer figures
+BROKEN_OFF = {0x11, 0x18, 0x19, 0x1B, 0x1C, 0x1D, 0x1F, 0x41, 0x45}      # things that break into pieces of the same kind
 
 def skin_grid(step=2):
     """A sheet of small squares over one fighter's picture, front and back, row by row."""
@@ -772,7 +777,7 @@ class Renderer:
         self.town, self.town_far, self.glow, self.lines = Mesh((3, 3)), Mesh((3, 3)), Mesh((3, 4)), Mesh((3, 4))
         self.box, self.lit, self.brightest, self.kept = None, 1.0, {}, {}
         self.people, self.props, self.loose = Mesh(FIG), Mesh((3, 3)), Mesh((3, 3, 3, 2, 4))
-        self.glass, self.in_hand, self.hand_kind = Mesh((3, 4)), Mesh((3, 3)), None; self.bottles, self.my_glass, self.arm_glass = Mesh((3, 3)), Mesh((3, 3)), []
+        self.glass = Mesh((3, 4)); self.bottles, self.arm_glass = Mesh((3, 3)), []
         self.arms, self.arm_mesh, self.sized, self.arm_was = [], [], {}, {}
         self.wardrobe = debug.Wardrobe(game.rom)
         self.roof, self.roof2, self.stack, self.worker, self.job = Mesh((3, 3)), Mesh((3, 3)), None, None, None
@@ -785,8 +790,8 @@ class Renderer:
         self.road, self.gritty = Mesh((3, 3)), False
         self.floor, self.lines2, self.said, self.see = Mesh((3, 3)), Mesh((3, 4)), None, 0
         self.cells, self.shapes, self.show_letters, self.fancy, self.lit_by, self.volumes = {}, {}, False, True, None, {}
-        self.shadows, self.hands = Mesh((3, 4)), [Mesh((3, 4)), Mesh((3, 4))]
-        self.arm, self.hands_of = arm, None
+        self.shadows, self.hands, self.in_hand = Mesh((3, 4)), {}, {}
+        self.arm = arm
         self.pics, self.badge = Mesh((3, 2)), Mesh((3, 3))
         self.t_tiles, self.t_pal, self.t_map, self.t_hud, self.t_sky, self.t_pic, self.t_art, self.t_fig, self.t_fine = (int(t) for t in glGenTextures(9))
         for t in (self.t_tiles, self.t_pal, self.t_map, self.t_hud, self.t_sky, self.t_pic, self.t_art, self.t_fig, self.t_fine):
@@ -814,7 +819,7 @@ class Renderer:
         self._forget()
 
     ajar = 0.0; cam_last, arrived, sea_at, wet = 0, {}, None, 0.0
-    def _forget(self): self.rolled = {}; self.frozen, self.changes, self.patch = {}, np.zeros(2048, int), None
+    def _forget(self): self.broke = {}; self.rolled = {}; self.frozen, self.changes, self.patch = {}, np.zeros(2048, int), None
 
     def _keep_art(self, now):
         """The game overwrites artwork it has finished with. Places you can still see, or walk
@@ -1132,7 +1137,17 @@ class Renderer:
                 stage = min(3, max(0, (t.pieces[0][4] & 0x7FF) - 0xDE)); model = props.drip(self.atlas, stage, max(2, up - 16 - 5)).copy()
                 model[:, 0] += t.x + 4; model[:, 2] += line_at(self.level["wall"], t.x) * ZS + 7; made.append(model); continue
             if t.kind == 0x43 and self.level.get("presses"): continue       # the rest of a press's rods: part of the one below
-            model = None if t.foe or me or not t.pieces else props.shape(self.atlas, g.looks(t), frame == 0 or t.kind in props.WEAPONS)
+            if t.kind == 0x11 and not g.w(t.slot) & 0x10 and g.w(t.slot + 0x30) >> 8 >= 3:      # a phone box that has been hit: it flies off, flashing
+                since, way = self.broke.setdefault(t.slot, (g.tick, -1 if g.player and g.player.x > t.x else 1)); n = g.tick - since
+                if n % 6 < 3:
+                    model = props.shape(self.atlas, 0x11, True).copy(); half = model[:, 1].max() / 2; a = -way * n * .11; k = min(1.0, n / 36)
+                    x, y = model[:, 0].copy(), model[:, 1] - half
+                    model[:, 0] = x * math.cos(a) - y * math.sin(a) + t.x + way * n * 2.6; model[:, 1] = x * math.sin(a) + y * math.cos(a) + half + 150 * k * (1 - k) + 10 * k; model[:, 2] += t.ground * ZS
+                    made.append(model)
+                continue
+            self.broke.pop(t.slot, None)
+            debris = g.w(t.slot) & 0x10 and t.kind in BROKEN_OFF        # splinters are only ever their own picture
+            model = None if t.foe or me or debris or not t.pieces else props.shape(self.atlas, g.looks(t), frame == 0 or t.kind in props.WEAPONS)
             if t.kind == 0x42 and self.level.get("presses"):
                 model = props.press(self.atlas, up).copy(); model[:, 0] += t.x; model[:, 1] += up; model[:, 2] += t.ground * ZS; made.append(model)
                 shade += [((t.x + dx, 0, t.ground + dz / ZS), 26, .75 - up / 400, False) for dx, dz in places.PLATES]; continue
@@ -1179,9 +1194,16 @@ class Renderer:
             if cell is None: continue
             H, W = im.shape; dx, top = x0 + cx - t.x, t.ground - (y0 + cy)
             flash = t.kind in solid.EFFECT and not me
-            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .72, BULGE * .5) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE, BULGE * .6), fade, t.kind == 0x0E or t.kind == 0x49))
+            self.bodies.append((me, at, was, (dx, top, 0), (*cell, 0, 0), W, H, (.6, .6) if flash else (BULGE * .72, BULGE * .5) if t.kind in WOMEN or (g.hero if me else g.partner if t.slot == 0xB880 else 0) == 2 else (BULGE, BULGE * .6), fade, t.kind == 0x0E or t.kind == 0x49, t.kind == 0x49))
             if flash: continue
             if not behind: shade.append(((at[0], 0, at[2] / ZS), 15, .55 * fade * max(.3, 1 - t.height / 160), me))
+        for f in g.flying:                                    # what you threw, turning over as it goes
+            model = props.shape(self.atlas, f["item"]["look"], True)
+            if model is None: model = props.shape(self.atlas, 0x3F, True)
+            model = model.copy(); half = (model[:, 1].max() + model[:, 1].min()) / 2; a = f["age"] * .75
+            x, y = model[:, 0].copy(), model[:, 1] - half
+            model[:, 0] = x * math.cos(a) - y * math.sin(a) + f["x"]; model[:, 1] = x * math.sin(a) + y * math.cos(a) + f["up"] + 4; model[:, 2] += f["ground"] * ZS
+            made.append(model); shade.append(((f["x"], 0, f["ground"]), 12, .5, False))
         made += self._shutters()
         for mesh, rows_ in zip(self.leaf, self._leaves() if "leaves" in self.level else ()): mesh.set(rows_)
         if "belts" in self.level: made.append(places.belts(self.level, self.atlas, g.tick, (g.cam[0] - 1100, g.cam[0] + 1500)))
@@ -1367,13 +1389,14 @@ class Renderer:
             for mesh, _, model in self._held(eye, t, me): glUniformMatrix4fv(self.u(self.city, "u_model"), 1, GL_TRUE, model); mesh.draw()
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE); glEnable(GL_SAMPLE_ALPHA_TO_ONE)
         self._common(self.skin, mvp, eye); p, own = self.skin, None
-        for you, at, was, off, cell, W, H, thick, fade, shines in self.bodies:
+        for you, at, was, off, cell, W, H, thick, fade, shines, over in sorted(self.bodies, key=lambda b: b[-1]):
             if you and not me: continue
+            if over: glDepthFunc(GL_ALWAYS)                  # the bang of a blow: nobody stands in front of it
             if own != shines: own = shines; glUniform1f(self.u(p, "u_floor"), 1.15 if shines else .42 if self.lit_by is not None else 1)
             glUniform3f(self.u(p, "u_at"), *(a + (b - a) * t for a, b in zip(was, at))); glUniform3f(self.u(p, "u_off"), *off); glUniform4f(self.u(p, "u_cell"), *cell)
             glUniform2f(self.u(p, "u_size"), W, H); glUniform2f(self.u(p, "u_thick"), *thick); glUniform1f(self.u(p, "u_fade"), fade)
             self.grid.draw(min(self.grid.n, (H + 1) // 2 * CELL_W // 2 * 8))
-        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_ALPHA_TO_ONE)
+        glDepthFunc(GL_LEQUAL); glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_ALPHA_TO_ONE)
 
     def _held(self, eye, t, me):
         """What people hold, turned towards you like their pictures."""
@@ -1423,6 +1446,10 @@ class Renderer:
                 at = lambda r, u: (math.cos(u) * r, math.sin(u) * r, -1, 0, 0, 0)
                 rows += [(*at(a, p), 0), (*at(a, q), 0), (*at(b, q), dark), (*at(b, p), dark),
                          (*at(b, p), dark), (*at(b, q), dark), (*at(12, q), dark), (*at(12, p), dark)]
+        self.draw_flat(lens, rows, True, True)
+
+    def on_face(self, lens, rows):
+        """See-through shapes fixed to your eyes, over everything."""
         self.draw_flat(lens, rows, True, True)
 
     def pickup(self, mvp):
@@ -1508,19 +1535,33 @@ class Renderer:
         out.extend([(0, t * 1.3, 0, 1, 1, 1, 1), (t, -t, 0, 1, 1, 1, 1), (0, -t * .5, 0, 1, 1, 1, 1), (-t, -t, 0, 1, 1, 1, 1)])
         self.draw_flat(mvp, out, True, on_top)
 
-    def hand(self, side, mvp):
+    def hand(self, side, mvp, reach=None):
+        """One of your own hands, with what is in it. reach: a longer arm, for taking hold of someone."""
         glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND)
-        who = self.g.hero, self.g.weapon if self.g.playing and self.g.weapon in props.WEAPONS else None
-        if who != self.hands_of:
-            self.hands_of = who
-            for m, s in zip(self.hands, (-1, 1)): m.set(gripping(self.arm, who[0], props.THICK[who[1]]) if who[1] and s > 0 else fist(s, self.arm, who[0]))
-        self._common(self.flat, mvp, (0, 0, 0)); self.hands[side].draw()
-        kind = self.g.weapon if self.g.playing else None
-        if side == 1 and kind in props.WEAPONS:               # what you picked up is in your right fist
-            kind = self.g.in_hand()
-            if kind != self.hand_kind: self.hand_kind = kind; self.in_hand.set(props.in_fist(self.atlas, kind)); self.my_glass.set(props.in_fist(None, kind))
-            self._common(self.city, mvp, (0, 0, 0)); glUniform1f(self.u(self.city, "u_gi"), 0); glUniform1f(self.u(self.city, "u_grit"), 0); self.in_hand.draw()
-            glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); self._bottles(self.my_glass, mvp, lit=1); glDisable(GL_BLEND)
+        g = self.g; arm = reach or self.arm
+        kind = (g.in_right() if side else g.in_left()) if g.playing else None
+        weapon = kind if kind in props.WEAPONS or kind == props.BROKEN else None
+        key = side, g.hero, weapon, arm
+        if key not in self.hands:
+            if weapon:
+                made = gripping(arm, g.hero, props.THICK[weapon])
+                if not side: made = made.copy(); made[:, 0] *= -1
+            else: made = fist(1 if side else -1, arm, g.hero)
+            self.hands[key] = Mesh((3, 4)); self.hands[key].set(made)
+        self._common(self.flat, mvp, (0, 0, 0)); self.hands[key].draw()
+        if not kind: return
+        if weapon:
+            if kind not in self.in_hand: self.in_hand[kind] = Mesh((3, 3)), Mesh((3, 3)); self.in_hand[kind][0].set(props.in_fist(self.atlas, kind)); self.in_hand[kind][1].set(props.in_fist(None, kind))
+            solid_, glass = self.in_hand[kind]; m = mvp if side else mvp @ np.diag([-1.0, 1, 1, 1])
+        else:                                                 # something you only carry: food, money
+            if kind not in self.in_hand:
+                made = props.shape(self.atlas, kind, True); self.in_hand[kind] = Mesh((3, 3)), None
+                if made is None: made = props.shape(self.atlas, 0x3F, True)
+                self.in_hand[kind][0].set(made)
+            solid_, glass = self.in_hand[kind]; m = mvp @ translate(0, 1.4, -2.6) @ scale(.34)
+        self._common(self.city, m, (0, 0, 0)); glUniform1f(self.u(self.city, "u_gi"), 0); glUniform1f(self.u(self.city, "u_grit"), 0); solid_.draw()
+        if glass is not None:
+            glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); self._bottles(glass, m, lit=1); glDisable(GL_BLEND)
 
     def hud(self, mvp):
         """Score and health bars; one unit = one game pixel, y down is negative."""

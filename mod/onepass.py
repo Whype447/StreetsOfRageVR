@@ -43,6 +43,9 @@ def shaders():
     def on_your_face(self, lens, *a, **k):                   # not in the world: no distance between the eyes
         EYES[0].use(1); vignette(self, lens, *a, **k); EYES[0].use(0)
     R.Renderer.vignette = on_your_face
+    on_face = R.Renderer.on_face
+    def also(self, lens, rows): EYES[0].use(1); on_face(self, lens, rows); EYES[0].use(0)
+    R.Renderer.on_face = also
 
 
 class Mesh:
